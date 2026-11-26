@@ -1,6 +1,11 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+  - 'scripts/*'
+# esbuild (pulled in by vite/vitest) links a platform binary in its install
+# script. Approved explicitly so installs and scripts stay non-interactive.
+allowBuilds:
+  esbuild: true
 minimumReleaseAgeExclude:
   - '@vitest/mocker@5.1.2'
   - '@vitest/spy@5.1.2'

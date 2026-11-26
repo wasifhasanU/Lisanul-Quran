@@ -23,3 +23,8 @@ supabase/.env
 *.log
 *.tsbuildinfo
 .eslintcache
+
+# Seed import: downloaded source data and generated output are never committed.
+# The source files carry their own licences and must be fetched from source.
+scripts/seed-import/data/raw/
+scripts/seed-import/out/

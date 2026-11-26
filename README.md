@@ -42,8 +42,13 @@ there so Arabic harakat and Bangla conjuncts can be verified on a real device.
    ```bash
    pnpm exec supabase login
    pnpm exec supabase link --project-ref <your-project-ref>
-   pnpm db:push
+   pnpm db:push:remote
    ```
+
+   `db push` targets the **local** stack by default, so the two are kept
+   separate and named: `db:push:remote` for the linked project (it will ask for
+   the database password), `db:push:local` for a local stack started with
+   `pnpm db:start`.
 4. Sign up in the portal, then promote yourself from the SQL editor:
 
    ```sql

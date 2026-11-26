@@ -1,0 +1,58 @@
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import fs from 'node:fs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+export const ROOT = path.resolve(here, '..');
+export const RAW_DIR = path.join(ROOT, 'data', 'raw');
+export const OUT_DIR = path.join(ROOT, 'out');
+
+export const DATASET_FILE = path.join(OUT_DIR, 'seed-words.json');
+export const CSV_FILE = path.join(OUT_DIR, 'seed-words-review.csv');
+
+/** How many words this import brings in. */
+export const WORD_COUNT = 100;
+/** Words per unit. */
+export const UNIT_SIZE = 10;
+/** Bumping this makes every import_key new, so bump it only to re-key on purpose. */
+export const IMPORT_VERSION = 'seed-v1';
+
+export function ensureDirs(): void {
+  for (const dir of [RAW_DIR, OUT_DIR]) fs.mkdirSync(dir, { recursive: true });
+}
+
+/** Reads .env without adding a dependency. Values are never logged. */
+export function loadEnv(): void {
+  const file = path.join(ROOT, '.env');
+  if (!fs.existsSync(file)) return;
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    const match = /^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*)\s*$/.exec(line);
+    if (!match) continue;
+    const [, key, rawValue] = match;
+    const value = (rawValue ?? '').replace(/^["']|["']$/g, '');
+    if (key && value && !process.env[key]) process.env[key] = value;
+  }
+}
+
+export interface DbConfig {
+  url: string;
+  secretKey: string;
+}
+
+export function readDbConfig(): DbConfig {
+  loadEnv();
+  const url = process.env.SUPABASE_URL;
+  const secretKey = process.env.SUPABASE_SECRET_KEY;
+
+  if (!url || !secretKey) {
+    throw new Error(
+      'Missing database configuration.\n' +
+        'Fill in scripts/seed-import/.env:\n' +
+        '  SUPABASE_SECRET_KEY=<your secret / service-role key>\n' +
+        '  SUPABASE_URL=https://wvobneccexkdhirczvxe.supabase.co\n' +
+        'The file is gitignored. Do not paste the key anywhere else.',
+    );
+  }
+  return { url, secretKey };
+}

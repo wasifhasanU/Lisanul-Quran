@@ -64,6 +64,12 @@ export interface Word {
   quran_count: number | null;
   expert_note: string | null;
   status: WordStatus;
+  /**
+   * True once a hafiz/alem has checked this word's content. Imported seed words
+   * start false. Being published does not imply being reviewed — see the
+   * 20261126130000 migration.
+   */
+  expert_reviewed: boolean;
   created_by: Uuid | null;
   reviewed_by: Uuid | null;
   published_at: Timestamp | null;

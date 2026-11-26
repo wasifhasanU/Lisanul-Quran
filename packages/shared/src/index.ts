@@ -1,3 +1,4 @@
+export * from './attributions.js';
 export * from './constants.js';
 export * from './types.js';
 export * from './client.js';

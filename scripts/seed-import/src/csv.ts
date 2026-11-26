@@ -1,0 +1,68 @@
+import fs from 'node:fs';
+import { CSV_FILE, OUT_DIR } from './config.ts';
+import type { Dataset, SeedWord } from './build.ts';
+
+/**
+ * Review sheet for the experts.
+ *
+ * Written as UTF-8 with a BOM so Excel opens Bangla and Arabic correctly
+ * instead of showing mojibake — without the BOM Excel guesses the codepage and
+ * guesses wrong.
+ */
+
+const BOM = '﻿';
+
+const COLUMNS: Array<[string, (w: SeedWord) => string]> = [
+  ['#', (w) => String(w.sort_order)],
+  ['unit', (w) => String(w.unit_number)],
+  ['arabic', (w) => w.arabic],
+  ['root', (w) => w.root ?? ''],
+  ['word_type', (w) => w.word_type],
+  ['meaning_bn', (w) => w.meaning_bn ?? ''],
+  ['meaning_en', (w) => w.meaning_en ?? ''],
+  ['translit_bn', (w) => w.translit_bn ?? ''],
+  ['translit_en', (w) => w.translit_en ?? ''],
+  ['quran_count', (w) => String(w.quran_count)],
+  ['example_surah', (w) => (w.example ? String(w.example.surah) : '')],
+  ['example_ayah', (w) => (w.example ? String(w.example.ayah) : '')],
+  ['example_word_position', (w) => (w.example ? String(w.example.word_position) : '')],
+  ['example_arabic', (w) => w.example?.arabic_text ?? ''],
+  ['example_surface_form', (w) => w.example?.surface_form ?? ''],
+  ['example_translation_bn', (w) => w.example?.translation_bn ?? ''],
+  ['example_translation_en', (w) => w.example?.translation_en ?? ''],
+  ['audio', () => 'not stored — streamed at runtime, see Credits'],
+  ['expert_reviewed', () => 'false'],
+  ['harakat_check', (w) => w.harakat_warning ?? ''],
+  // Provenance, one column per field, so a reviewer can see where each value
+  // came from without opening the database.
+  ['source_arabic', (w) => w.sources.arabic ?? ''],
+  ['source_root', (w) => w.sources.root ?? ''],
+  ['source_word_type', (w) => w.sources.word_type ?? ''],
+  ['source_quran_count', (w) => w.sources.quran_count ?? ''],
+  ['source_meaning_bn', (w) => w.sources.meaning_bn ?? ''],
+  ['source_meaning_en', (w) => w.sources.meaning_en ?? ''],
+  ['source_example', (w) => w.sources.example ?? ''],
+  ['import_key', (w) => w.import_key],
+];
+
+/** RFC 4180 quoting. A leading =, +, - or @ is prefixed so Excel cannot
+ *  interpret a value as a formula. */
+export function csvCell(value: string): string {
+  const safe = /^[=+\-@]/.test(value) ? `'${value}` : value;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+export function toCsv(dataset: Dataset): string {
+  const rows = [COLUMNS.map(([header]) => csvCell(header)).join(',')];
+  for (const word of dataset.words) {
+    rows.push(COLUMNS.map(([, pick]) => csvCell(pick(word))).join(','));
+  }
+  // CRLF so Excel on Windows is happy too.
+  return BOM + rows.join('\r\n') + '\r\n';
+}
+
+export function writeCsv(dataset: Dataset): string {
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  fs.writeFileSync(CSV_FILE, toCsv(dataset), 'utf8');
+  return CSV_FILE;
+}

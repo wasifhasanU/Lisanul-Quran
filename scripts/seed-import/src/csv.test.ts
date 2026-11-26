@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { csvCell, toCsv } from './csv.ts';
+import type { Dataset } from './build.ts';
+
+const dataset: Dataset = {
+  generated_at: '2026-11-26T00:00:00.000Z',
+  import_version: 'seed-v1',
+  notes: [],
+  words: [
+    {
+      import_key: 'seed-v1:lemma:{ll~ah:PN',
+      sort_order: 1,
+      unit_number: 1,
+      arabic: 'ٱللَّه',
+      root: null,
+      word_type: 'noun',
+      meaning_bn: 'আল্লাহ',
+      meaning_en: 'Allah',
+      translit_bn: null,
+      translit_en: null,
+      quran_count: 2265,
+      expert_note: null,
+      sources: { arabic: 'Corpus' },
+      example: null,
+      harakat_warning: null,
+    },
+  ],
+};
+
+describe('review sheet', () => {
+  it('starts with a UTF-8 BOM so Excel reads Bangla and Arabic correctly', () => {
+    expect(toCsv(dataset).startsWith('﻿')).toBe(true);
+  });
+
+  it('keeps Bangla and Arabic intact', () => {
+    const csv = toCsv(dataset);
+    expect(csv).toContain('আল্লাহ');
+    expect(csv).toContain('ٱللَّه');
+  });
+
+  it('quotes cells containing commas, quotes or newlines', () => {
+    expect(csvCell('a,b')).toBe('"a,b"');
+    expect(csvCell('say "hi"')).toBe('"say ""hi"""');
+    expect(csvCell('one\ntwo')).toBe('"one\ntwo"');
+    expect(csvCell('plain')).toBe('plain');
+  });
+
+  it('defuses values Excel would treat as a formula', () => {
+    expect(csvCell('=1+1')).toBe("'=1+1");
+    expect(csvCell('-cmd')).toBe("'-cmd");
+    expect(csvCell('@x')).toBe("'@x");
+  });
+
+  it('uses CRLF line endings', () => {
+    expect(toCsv(dataset)).toContain('\r\n');
+  });
+
+  it('writes one row per word plus a header', () => {
+    expect(toCsv(dataset).trimEnd().split('\r\n')).toHaveLength(2);
+  });
+});
