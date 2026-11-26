@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "learner",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@lisanul/learner", "dev"],
+      "port": 5173
+    },
+    {
+      "name": "portal",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@lisanul/portal", "dev"],
+      "port": 5174
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+/*
+ * Shared font layer for both apps.
+ *
+ * Arabic  : "Amiri Quran"  (placeholder — see the swap slot below)
+ * Bangla  : "Hind Siliguri"
+ *
+ * Imported by apps/learner and apps/portal as:
+ *   @import '@lisanul/shared/styles/fonts.css';
+ *
+ * Both apps must use the Tailwind `font-quran` / `font-bangla` utilities (which
+ * map to the --font-quran-stack / --font-bangla-stack variables below) rather
+ * than naming font families inline, so the Quran font swaps in one place.
+ */
+
+/* Amiri Quran — Arabic with full harakat. Arabic subset + latin fallback metrics. */
+@import '@fontsource/amiri-quran/arabic-400.css';
+@import '@fontsource/amiri-quran/latin-400.css';
+
+/* Hind Siliguri — Bangla. */
+@import '@fontsource/hind-siliguri/bengali-400.css';
+@import '@fontsource/hind-siliguri/bengali-500.css';
+@import '@fontsource/hind-siliguri/bengali-600.css';
+@import '@fontsource/hind-siliguri/latin-400.css';
+@import '@fontsource/hind-siliguri/latin-500.css';
+@import '@fontsource/hind-siliguri/latin-600.css';
+
+/* ==========================================================================
+ * SWAP SLOT — KFGQPC Uthmanic Hafs
+ * --------------------------------------------------------------------------
+ * The real Quran font is KFGQPC Uthmanic Hafs (from the King Fahd Glorious
+ * Quran Printing Complex). It is not on npm and is not redistributable here,
+ * so "Amiri Quran" stands in for now.
+ *
+ * To swap it in:
+ *   1. Put the font file at:
+ *        packages/shared/src/styles/fonts/UthmanicHafs.woff2
+ *      (a .ttf also works — change the url() and format() below to match)
+ *   2. Uncomment the @font-face block below.
+ *   3. In `:root` below, uncomment 'KFGQPC Uthmanic Hafs' at the front of
+ *      --font-quran-stack (the name is already there, commented).
+ *   4. Nothing else changes: every Arabic surface reads --font-quran-stack
+ *      through the Tailwind `font-quran` utility.
+ *
+ * Keep `font-display: block` for Arabic — a fallback font would render the
+ * harakat wrongly, so it is better to wait for the real font than to flash
+ * mis-shaped text (see CLAUDE.md rule 3).
+ * ========================================================================== */
+
+/*
+@font-face {
+  font-family: 'KFGQPC Uthmanic Hafs';
+  src: url('./fonts/UthmanicHafs.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+*/
+
+:root {
+  /* Arabic. Put 'KFGQPC Uthmanic Hafs' first once the font file is in place. */
+  --font-quran-stack:
+    /* 'KFGQPC Uthmanic Hafs', */
+    'Amiri Quran', 'Scheherazade New', 'Noto Naskh Arabic', serif;
+
+  /* Bangla and all UI text. */
+  --font-bangla-stack: 'Hind Siliguri', 'Noto Sans Bengali', system-ui, sans-serif;
+}

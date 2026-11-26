@@ -1,0 +1,42 @@
+@import '@lisanul/shared/styles/fonts.css';
+@import 'tailwindcss';
+
+/*
+ * `inline` so the utilities point at the shared variables rather than copying
+ * the font stacks — swapping the Quran font stays a one-file change in
+ * packages/shared/src/styles/fonts.css.
+ */
+@theme inline {
+  --font-quran: var(--font-quran-stack);
+  --font-bangla: var(--font-bangla-stack);
+  --font-sans: var(--font-bangla-stack);
+
+  --color-ink: #1c1917;
+  --color-paper: #fffdf7;
+  --color-brand: #0f766e;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-paper text-ink font-bangla antialiased;
+  }
+
+  /* Arabic: always the Quran font, always right-to-left, harakat intact. */
+  [lang='ar'] {
+    font-family: var(--font-quran-stack);
+    direction: rtl;
+    /* Keep diacritics and ligature shaping; never substitute glyphs. */
+    font-feature-settings:
+      'liga' 1,
+      'calt' 1;
+    font-variant-ligatures: common-ligatures contextual;
+  }
+
+  [lang='bn'] {
+    font-family: var(--font-bangla-stack);
+  }
+}

@@ -1,0 +1,25 @@
+node_modules/
+dist/
+dist-ssr/
+build/
+coverage/
+*.local
+
+# Env files: only .env.example is committed.
+.env
+.env.*
+!.env.example
+
+# Supabase local state
+supabase/.branches/
+supabase/.temp/
+supabase/.env
+
+# Editors / OS
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log
+*.tsbuildinfo
+.eslintcache

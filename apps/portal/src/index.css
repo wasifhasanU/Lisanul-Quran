@@ -1,0 +1,31 @@
+@import '@lisanul/shared/styles/fonts.css';
+@import 'tailwindcss';
+
+@theme inline {
+  --font-quran: var(--font-quran-stack);
+  --font-bangla: var(--font-bangla-stack);
+  --font-sans: var(--font-bangla-stack);
+
+  --color-ink: #1c1917;
+  --color-paper: #f8fafc;
+  --color-brand: #0f766e;
+}
+
+@layer base {
+  body {
+    @apply bg-paper text-ink font-bangla antialiased;
+  }
+
+  [lang='ar'] {
+    font-family: var(--font-quran-stack);
+    direction: rtl;
+    font-feature-settings:
+      'liga' 1,
+      'calt' 1;
+    font-variant-ligatures: common-ligatures contextual;
+  }
+
+  [lang='bn'] {
+    font-family: var(--font-bangla-stack);
+  }
+}
