@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { dueOrder } from './domain/srs.ts';
+import { isTeachable } from './domain/teachable.ts';
 import { WORDS_PER_LESSON } from './domain/lesson.ts';
 import type { LessonScore } from './domain/xp.ts';
 import type { LearnerWord } from './data/types.ts';
@@ -41,8 +42,11 @@ function Shell() {
     const now = new Date();
     const entries = [...progress.values()].map((p) => ({ ...p, srs: p.srs }));
     const dueIds = new Set(dueOrder(entries, now).map((entry) => entry.wordId));
-    return words.filter((word) => dueIds.has(word.id));
-  }, [progress, words]);
+    // Only teachable words can be reviewed. If an expert removed a meaning
+    // after a word was learned, it drops out of review rather than appearing
+    // in a question with nothing to show.
+    return words.filter((word) => dueIds.has(word.id) && isTeachable(word, settings.language));
+  }, [progress, words, settings.language]);
 
   if (!ready) {
     return (

@@ -1,9 +1,12 @@
 import { lessonsFor, WORDS_PER_LESSON } from './lesson.ts';
-import type { LearnerWord } from '../data/types.ts';
+import { orderForLearning } from './teachable.ts';
+import type { LearnerWord, Language } from '../data/types.ts';
 
 /**
- * The path map: published words grouped into units of ten and lessons of five,
- * in the order experts gave them.
+ * The path map: teachable words grouped into units of ten and lessons of five.
+ *
+ * Only words with a meaning in the learner's language appear here — the rest
+ * are not yet teachable and wait for an expert in the portal.
  *
  * Exactly one lesson is "current" — the first unfinished one. Everything after
  * it is locked, so there is always one obvious next step (CLAUDE.md rule 4).
@@ -21,8 +24,12 @@ export interface UnitPlan {
 const WORDS_PER_UNIT = 10;
 
 /** Groups published words into units of ten and lessons of five, in order. */
-export function planPath(words: readonly LearnerWord[], completed: readonly string[]): UnitPlan[] {
-  const ordered = [...words].sort((a, b) => a.sort_order - b.sort_order);
+export function planPath(
+  words: readonly LearnerWord[],
+  completed: readonly string[],
+  language: Language,
+): UnitPlan[] {
+  const ordered = orderForLearning(words, language);
   const units: UnitPlan[] = [];
   let foundCurrent = false;
 

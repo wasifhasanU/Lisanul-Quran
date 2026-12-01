@@ -1,5 +1,6 @@
 import type { LearnerWord, Language } from '../data/types.ts';
 import { meaningIn } from '../data/types.ts';
+import { isTeachable } from './teachable.ts';
 import { createRng, sample, seedFrom, shuffle, type Rng } from './shuffle.ts';
 
 /**
@@ -126,14 +127,25 @@ function exercisesFor(
   const steps: LessonStep[] = [];
   const meaning = meaningIn(word, language);
 
-  // Distractors: other published words that have a meaning in this language,
-  // preferring words from outside this lesson so the options feel varied.
-  const candidates = [...pool, ...lessonWords].filter(
-    (other) => other.id !== word.id && meaningIn(other, language) !== null,
-  );
-  const unique = dedupeById(candidates);
+  // A word with no meaning in this language is never taught, so it should not
+  // have reached here. Guard anyway: no meaning, no exercises.
+  if (!meaning) return steps;
 
-  if (meaning) {
+  // Distractors come only from teachable words: a word with no meaning cannot
+  // be an option, because there would be nothing to show for it.
+  const candidates = [...pool, ...lessonWords].filter(
+    (other) => other.id !== word.id && isTeachable(other, language),
+  );
+
+  // Two different corpus entries can share a written form (مَا the pronoun and
+  // مَا the particle) or an identical gloss. Either would put two options on
+  // screen that a learner cannot tell apart, so options are unique by what is
+  // actually displayed, not just by id.
+  const unique = dedupeById(candidates).filter(
+    (other) => other.arabic !== word.arabic && meaningIn(other, language) !== meaning,
+  );
+
+  {
     const distractors = sample(unique, OPTIONS_PER_QUESTION - 1, rng);
     if (distractors.length === OPTIONS_PER_QUESTION - 1) {
       steps.push({

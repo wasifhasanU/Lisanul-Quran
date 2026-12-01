@@ -18,7 +18,7 @@ export function Home({ onStartLesson, onReview }: Props) {
   const now = new Date();
   const language = settings.language;
 
-  const units = planPath(words, stats.lessonsCompleted);
+  const units = planPath(words, stats.lessonsCompleted, language);
   const dueCount = [...progress.values()].filter((p) => isDue(p.srs, now)).length;
   const streak = displayedStreak(stats.streak, now);
   const xpToday = stats.xpByDate[new Date().toISOString().slice(0, 10)] ?? 0;
