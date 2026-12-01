@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { readDbConfig, UNIT_SIZE } from './config.ts';
-import type { Dataset, SeedWord } from './build.ts';
+import { IMPORT_VERSION, readDbConfig, UNIT_SIZE } from './config.ts';
+import type { Dataset, SeedWord, WordSet } from './build.ts';
 
 /**
  * Writes the dataset to Supabase.
@@ -16,11 +16,18 @@ import type { Dataset, SeedWord } from './build.ts';
  */
 
 export interface ImportResult {
-  levelId: string;
+  levelIds: Map<WordSet, string>;
   unitsCreated: number;
   inserted: number;
   updated: number;
   examplesWritten: number;
+  /**
+   * Rows this import created on an earlier run but no longer produces — for
+   * instance a word that has since been dropped from Level 1. They are
+   * unpublished rather than deleted: an expert may have edited them, and a
+   * published word nothing manages is worse than a draft one.
+   */
+  retired: string[];
 }
 
 function client(): SupabaseClient {
@@ -30,24 +37,56 @@ function client(): SupabaseClient {
   });
 }
 
-async function upsertLevel(db: SupabaseClient): Promise<string> {
-  const { data, error } = await db
-    .from('levels')
-    .upsert(
-      {
-        number: 1,
-        name_bn: 'স্তর ১',
-        name_en: 'Level 1',
-        kind: 'core',
-        sort_order: 1,
-      },
-      { onConflict: 'number' },
-    )
-    .select('id')
-    .single();
+/**
+ * The levels this import creates.
+ *
+ * Level 1 holds words a learner can actually be taught. The other two arrive
+ * unpublished, for the portal queue rather than for lessons: building blocks
+ * are the attached prefixes and suffixes, real vocabulary that nothing
+ * describes in isolation yet, and variant forms are spellings of a word Level 1
+ * already teaches, waiting on a merge decision. Their numbers are
+ * non-positive so they sort behind the teaching levels and leave 1, 2, 3 free.
+ */
+const LEVELS = {
+  'level-1': {
+    number: 1,
+    name_bn: 'স্তর ১',
+    name_en: 'Level 1',
+    kind: 'core' as const,
+    sort_order: 1,
+  },
+  'building-blocks': {
+    number: 0,
+    name_bn: 'শব্দের অংশ',
+    name_en: 'Building blocks',
+    kind: 'foundation' as const,
+    sort_order: 0,
+  },
+  'variant-forms': {
+    number: -1,
+    name_bn: 'একই শব্দের ভিন্ন রূপ',
+    name_en: 'Variant forms',
+    kind: 'group' as const,
+    sort_order: -1,
+  },
+};
 
-  if (error || !data) throw new Error(`levels: ${error?.message}`);
-  return data.id as string;
+async function upsertLevels(db: SupabaseClient): Promise<Map<WordSet, string>> {
+  const ids = new Map<WordSet, string>();
+
+  for (const [set, level] of Object.entries(LEVELS) as Array<
+    [WordSet, (typeof LEVELS)['level-1']]
+  >) {
+    const { data, error } = await db
+      .from('levels')
+      .upsert(level, { onConflict: 'number' })
+      .select('id')
+      .single();
+    if (error || !data) throw new Error(`levels (${set}): ${error?.message}`);
+    ids.set(set, data.id as string);
+  }
+
+  return ids;
 }
 
 async function upsertUnits(
@@ -55,6 +94,8 @@ async function upsertUnits(
   levelId: string,
   unitNumbers: number[],
 ): Promise<Map<number, string>> {
+  if (unitNumbers.length === 0) return new Map();
+
   const rows = unitNumbers.map((number) => ({
     level_id: levelId,
     number,
@@ -85,9 +126,9 @@ function wordRow(word: SeedWord, unitId: string) {
     translit_en: word.translit_en,
     quran_count: word.quran_count,
     expert_note: word.expert_note,
-    // Imported straight to published so there is content to test lessons with,
-    // but never marked as checked by a human.
-    status: 'published' as const,
+    // Level 1 goes live so lessons have content; building blocks stay draft
+    // until an expert writes their meanings. Neither is marked as checked.
+    status: word.status,
     expert_reviewed: false,
     sources: word.sources,
   };
@@ -96,9 +137,20 @@ function wordRow(word: SeedWord, unitId: string) {
 export async function importDataset(dataset: Dataset): Promise<ImportResult> {
   const db = client();
 
-  const levelId = await upsertLevel(db);
-  const unitNumbers = [...new Set(dataset.words.map((w) => w.unit_number))].sort((a, b) => a - b);
-  const units = await upsertUnits(db, levelId, unitNumbers);
+  const levelIds = await upsertLevels(db);
+
+  // Units are numbered within their own level, so each set gets its own map.
+  const units = new Map<string, string>();
+  let unitCount = 0;
+
+  for (const [set, levelId] of levelIds) {
+    const numbers = [
+      ...new Set(dataset.words.filter((w) => w.set === set).map((w) => w.unit_number)),
+    ].sort((a, b) => a - b);
+    const created = await upsertUnits(db, levelId, numbers);
+    for (const [number, id] of created) units.set(`${set}:${number}`, id);
+    unitCount += created.size;
+  }
 
   // Which import keys are already in the database?
   const keys = dataset.words.map((w) => w.import_key);
@@ -121,7 +173,7 @@ export async function importDataset(dataset: Dataset): Promise<ImportResult> {
   const wordIds = new Map<string, string>();
 
   for (const word of dataset.words) {
-    const unitId = units.get(word.unit_number);
+    const unitId = units.get(`${word.set}:${word.unit_number}`);
     if (!unitId) throw new Error(`no unit for word ${word.import_key}`);
     const row = wordRow(word, unitId);
     const existingId = existing.get(word.import_key);
@@ -161,13 +213,45 @@ export async function importDataset(dataset: Dataset): Promise<ImportResult> {
     examplesWritten += 1;
   }
 
+  const retired = await retireStaleWords(db, new Set(keys));
+
   return {
-    levelId,
-    unitsCreated: units.size,
+    levelIds,
+    unitsCreated: unitCount,
     inserted,
     updated,
     examplesWritten,
+    retired,
   };
 }
 
 export { UNIT_SIZE };
+
+/**
+ * Unpublishes words from an earlier run of this import that the current
+ * dataset no longer contains. Only rows carrying this import's version prefix
+ * are touched — anything an expert created by hand is left alone.
+ */
+async function retireStaleWords(db: SupabaseClient, current: Set<string>): Promise<string[]> {
+  const { data, error } = await db
+    .from('words')
+    .select('id, arabic, status, sources')
+    .like('sources->>import_key', `${IMPORT_VERSION}:%`);
+
+  if (error) throw new Error(`looking for stale words: ${error.message}`);
+
+  const stale = (data ?? []).filter((row) => {
+    const key = (row.sources as Record<string, string> | null)?.import_key;
+    return key !== undefined && !current.has(key) && row.status === 'published';
+  });
+
+  for (const row of stale) {
+    const { error: updateError } = await db
+      .from('words')
+      .update({ status: 'draft', published_at: null })
+      .eq('id', row.id);
+    if (updateError) throw new Error(`retiring ${row.id}: ${updateError.message}`);
+  }
+
+  return stale.map((row) => row.arabic as string);
+}

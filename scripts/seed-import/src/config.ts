@@ -11,8 +11,14 @@ export const OUT_DIR = path.join(ROOT, 'out');
 export const DATASET_FILE = path.join(OUT_DIR, 'seed-words.json');
 export const CSV_FILE = path.join(OUT_DIR, 'seed-words-review.csv');
 
-/** How many words this import brings in. */
+/** How many standalone words Level 1 holds. */
 export const WORD_COUNT = 100;
+
+/**
+ * How many attached prefixes and suffixes come in as unpublished building
+ * blocks. These are the ones frequent enough to be worth an expert's time.
+ */
+export const BUILDING_BLOCK_COUNT = 50;
 /** Words per unit. */
 export const UNIT_SIZE = 10;
 /** Bumping this makes every import_key new, so bump it only to re-key on purpose. */

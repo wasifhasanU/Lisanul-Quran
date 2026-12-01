@@ -9,6 +9,8 @@ const dataset: Dataset = {
   words: [
     {
       import_key: 'seed-v1:lemma:{ll~ah:PN',
+      set: 'level-1',
+      status: 'published',
       sort_order: 1,
       unit_number: 1,
       arabic: 'ٱللَّه',
@@ -23,6 +25,9 @@ const dataset: Dataset = {
       sources: { arabic: 'Corpus' },
       example: null,
       harakat_warning: null,
+      meaning_en_agreement: 0.82,
+      meaning_bn_agreement: 0.77,
+      low_agreement: false,
     },
   ],
 };
@@ -53,6 +58,12 @@ describe('review sheet', () => {
 
   it('uses CRLF line endings', () => {
     expect(toCsv(dataset)).toContain('\r\n');
+  });
+
+  it('reports agreement as a percentage', () => {
+    const csv = toCsv(dataset);
+    expect(csv).toContain('82%');
+    expect(csv).toContain('77%');
   });
 
   it('writes one row per word plus a header', () => {

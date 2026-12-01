@@ -13,6 +13,8 @@ import type { Dataset, SeedWord } from './build.ts';
 const BOM = '﻿';
 
 const COLUMNS: Array<[string, (w: SeedWord) => string]> = [
+  ['set', (w) => w.set],
+  ['status', (w) => w.status],
   ['#', (w) => String(w.sort_order)],
   ['unit', (w) => String(w.unit_number)],
   ['arabic', (w) => w.arabic],
@@ -23,6 +25,9 @@ const COLUMNS: Array<[string, (w: SeedWord) => string]> = [
   ['translit_bn', (w) => w.translit_bn ?? ''],
   ['translit_en', (w) => w.translit_en ?? ''],
   ['quran_count', (w) => String(w.quran_count)],
+  ['meaning_agreement_bn', (w) => percent(w.meaning_bn_agreement)],
+  ['meaning_agreement_en', (w) => percent(w.meaning_en_agreement)],
+  ['needs_expert_check', (w) => (w.low_agreement ? 'YES — occurrences disagreed' : '')],
   ['example_surah', (w) => (w.example ? String(w.example.surah) : '')],
   ['example_ayah', (w) => (w.example ? String(w.example.ayah) : '')],
   ['example_word_position', (w) => (w.example ? String(w.example.word_position) : '')],
@@ -32,6 +37,7 @@ const COLUMNS: Array<[string, (w: SeedWord) => string]> = [
   ['example_translation_en', (w) => w.example?.translation_en ?? ''],
   ['audio', () => 'not stored — streamed at runtime, see Credits'],
   ['expert_reviewed', () => 'false'],
+  ['expert_note', (w) => w.expert_note ?? ''],
   ['harakat_check', (w) => w.harakat_warning ?? ''],
   // Provenance, one column per field, so a reviewer can see where each value
   // came from without opening the database.
@@ -65,4 +71,9 @@ export function writeCsv(dataset: Dataset): string {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   fs.writeFileSync(CSV_FILE, toCsv(dataset), 'utf8');
   return CSV_FILE;
+}
+
+/** Agreement as a readable percentage, blank when there is no meaning. */
+function percent(value: number | null): string {
+  return value === null ? '' : `${Math.round(value * 100)}%`;
 }

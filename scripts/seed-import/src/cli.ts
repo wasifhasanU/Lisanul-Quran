@@ -58,6 +58,12 @@ async function run(command: string): Promise<void> {
         `  inserted ${result.inserted}, updated ${result.updated}, ` +
           `${result.unitsCreated} units, ${result.examplesWritten} examples`,
       );
+      if (result.retired.length > 0) {
+        console.log(
+          `  unpublished ${result.retired.length} word(s) this import no longer produces: ` +
+            result.retired.join(' '),
+        );
+      }
       return;
     }
 

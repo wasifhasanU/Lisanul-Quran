@@ -12,7 +12,32 @@ import { createRng, sample, seedFrom, shuffle, type Rng } from './shuffle.ts';
  * with no meaning in the chosen language gets no meaning-based exercise; a word
  * with no example ayah gets no spot-the-word. Nothing is filled in to make an
  * exercise possible (CLAUDE.md rule 1).
+ *
+ * Every question must have exactly one answer a learner can pick. Different
+ * words share a gloss — أَن and ذَٰلِك are both "that", أَن and مَن are both
+ * "যে" — so an option is excluded whenever what appears on screen matches
+ * another option, not merely when the row is the same row. See
+ * `sameDisplayedMeaning`.
  */
+
+/**
+ * Whether two meanings read as the same thing to a learner.
+ *
+ * Comparison is on what is actually displayed, after collapsing whitespace and
+ * case: "He said" and "he said" are the same answer on screen, and offering
+ * both makes a question unanswerable. Bangla has no case, so lowercasing is a
+ * no-op there and the trimming still does its work.
+ *
+ * This only ever decides whether to show a word as an option. The stored
+ * meaning is never altered.
+ */
+export function sameDisplayedMeaning(a: string, b: string): boolean {
+  return displayKey(a) === displayKey(b);
+}
+
+function displayKey(text: string): string {
+  return text.trim().replace(/\s+/g, ' ').toLowerCase();
+}
 
 export const WORDS_PER_LESSON = 5;
 export const OPTIONS_PER_QUESTION = 4;
@@ -137,13 +162,12 @@ function exercisesFor(
     (other) => other.id !== word.id && isTeachable(other, language),
   );
 
-  // Two different corpus entries can share a written form (مَا the pronoun and
-  // مَا the particle) or an identical gloss. Either would put two options on
-  // screen that a learner cannot tell apart, so options are unique by what is
-  // actually displayed, not just by id.
-  const unique = dedupeById(candidates).filter(
-    (other) => other.arabic !== word.arabic && meaningIn(other, language) !== meaning,
-  );
+  // Options are made unique by what a learner sees, not by id. Two different
+  // corpus entries can share a written form (مَا the pronoun and مَا the
+  // particle) or share a gloss (أَن and ذَٰلِك are both "that"), and either
+  // would put two options on screen that cannot be told apart — one of them
+  // being the right answer.
+  const unique = distinctOnScreen(dedupeById(candidates), language, word.arabic, meaning);
 
   {
     const distractors = sample(unique, OPTIONS_PER_QUESTION - 1, rng);
@@ -204,9 +228,23 @@ function buildMatch(
   rng: Rng,
   lessonId: string,
 ): MatchStep | null {
-  const withMeaning = words
-    .map((word) => ({ word, meaning: meaningIn(word, language) }))
-    .filter((entry): entry is { word: LearnerWord; meaning: string } => entry.meaning !== null);
+  // Matching is the same problem as a multiple choice with every option on
+  // screen at once: two tiles reading "that" cannot be matched to the right
+  // word, so a pair is kept only when both halves are distinguishable from
+  // every pair already kept.
+  const withMeaning: Array<{ word: LearnerWord; meaning: string }> = [];
+  const forms = new Set<string>();
+  const meanings = new Set<string>();
+
+  for (const word of words) {
+    const meaning = meaningIn(word, language);
+    if (meaning === null) continue;
+    const key = displayKey(meaning);
+    if (forms.has(word.arabic) || meanings.has(key)) continue;
+    forms.add(word.arabic);
+    meanings.add(key);
+    withMeaning.push({ word, meaning });
+  }
 
   // Fewer than two pairs is not a matching exercise.
   if (withMeaning.length < 2) return null;
@@ -222,6 +260,37 @@ function dedupeById(words: readonly LearnerWord[]): LearnerWord[] {
   const seen = new Map<string, LearnerWord>();
   for (const word of words) if (!seen.has(word.id)) seen.set(word.id, word);
   return [...seen.values()];
+}
+
+/**
+ * Candidate options that are distinguishable from the answer and from each
+ * other, on screen.
+ *
+ * A word is dropped when its Arabic or its meaning matches the answer's — that
+ * would be a second correct option — and when it matches one already kept,
+ * which would be an ambiguous pair even if neither is the answer.
+ */
+function distinctOnScreen(
+  candidates: readonly LearnerWord[],
+  language: Language,
+  answerArabic: string,
+  answerMeaning: string,
+): LearnerWord[] {
+  const kept: LearnerWord[] = [];
+  const forms = new Set<string>([answerArabic]);
+  const meanings = new Set<string>([displayKey(answerMeaning)]);
+
+  for (const candidate of candidates) {
+    const meaning = meaningIn(candidate, language);
+    if (meaning === null) continue;
+    const key = displayKey(meaning);
+    if (forms.has(candidate.arabic) || meanings.has(key)) continue;
+    forms.add(candidate.arabic);
+    meanings.add(key);
+    kept.push(candidate);
+  }
+
+  return kept;
 }
 
 /** The word a step is about, for recording progress. Match steps cover many. */
