@@ -1,0 +1,155 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { FIXTURE_WORDS } from './data/fixtures.ts';
+import { meaningIn } from './data/types.ts';
+
+/**
+ * End-to-end through the UI: onboard, open the first lesson, answer every step
+ * correctly, and arrive at the completion screen with XP and a streak.
+ *
+ * Runs in jsdom rather than a real browser, so it proves the flow and the
+ * wiring, not rendering on a device. Word data is stubbed at the data layer so
+ * the test never touches the network.
+ */
+
+vi.mock('./data/words.ts', () => ({
+  loadPublishedWords: async () => ({
+    words: FIXTURE_WORDS,
+    source: 'network' as const,
+    lastSyncedAt: new Date().toISOString(),
+  }),
+}));
+
+const { App } = await import('./App.tsx');
+const { db } = await import('./store/db.ts');
+
+/** Maps a fixture's Arabic to its English meaning, to answer correctly. */
+const MEANING_BY_ARABIC = new Map(
+  FIXTURE_WORDS.map((word) => [word.arabic, meaningIn(word, 'en')!]),
+);
+const ARABIC_BY_MEANING = new Map(
+  FIXTURE_WORDS.map((word) => [meaningIn(word, 'en')!, word.arabic]),
+);
+
+beforeEach(async () => {
+  await Promise.all([db.settings.clear(), db.progress.clear(), db.stats.clear(), db.words.clear()]);
+});
+
+describe('completing a lesson', () => {
+  it('walks from first open to lesson complete', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    // --- Onboarding: language, then daily goal -----------------------------
+    // The headings are bilingual in one node, so match on a fragment.
+    await screen.findByText(/Choose your language/, {}, { timeout: 10_000 });
+    const englishOption = screen.getAllByText('English')[0]!.closest('button');
+    await user.click(englishOption!);
+    await user.click(screen.getByRole('button', { name: /Next/ }));
+
+    await screen.findByText(/How long each day/);
+    await user.click(screen.getByText(/^5 /).closest('button')!);
+
+    // --- Home: the first lesson is the current one -------------------------
+    const firstLesson = await screen.findByTestId('lesson-unit-1-lesson-1');
+    expect(firstLesson.dataset.state).toBe('current');
+    await user.click(firstLesson);
+
+    // --- Answer every step until the lesson ends ---------------------------
+    let guard = 0;
+    while (guard++ < 120) {
+      if (screen.queryByTestId('lesson-done')) break;
+      await answerOneStep(user);
+    }
+
+    // --- Completion screen -------------------------------------------------
+    await screen.findByText('Lesson complete', {}, { timeout: 10_000 });
+    expect(screen.getByText(/\+\d+ XP/)).toBeTruthy();
+    // Finishing a lesson starts the streak.
+    expect(screen.getByText(/1 🔥/)).toBeTruthy();
+
+    await user.click(screen.getByTestId('lesson-done'));
+
+    // Back home, the lesson now reads as done and progress was saved.
+    const afterwards = await screen.findByTestId('lesson-unit-1-lesson-1');
+    expect(afterwards.dataset.state).toBe('done');
+
+    const stats = await db.stats.get('stats');
+    expect(stats?.xp).toBeGreaterThan(0);
+    expect(stats?.lessonsCompleted).toContain('unit-1-lesson-1');
+    expect(await db.progress.count()).toBeGreaterThan(0);
+  });
+});
+
+/** Works out which exercise is on screen and answers it correctly. */
+async function answerOneStep(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  // Intro card
+  const intro = screen.queryByTestId('intro-continue');
+  if (intro) {
+    await user.click(intro);
+    return;
+  }
+
+  // Match pairs: click each Arabic then its meaning.
+  if (screen.queryByText('Match the pairs')) {
+    for (const word of FIXTURE_WORDS) {
+      const wordButton = screen.queryByTestId(`match-word-${word.id}`);
+      const meaningButton = screen.queryByTestId(`match-meaning-${word.id}`);
+      if (wordButton && meaningButton && !wordButton.hasAttribute('disabled')) {
+        await user.click(wordButton);
+        await user.click(meaningButton);
+      }
+    }
+    await settle();
+    return;
+  }
+
+  // Flashcard
+  const knowIt = screen.queryByRole('button', { name: 'I know it' });
+  if (knowIt) {
+    await user.click(knowIt);
+    await settle();
+    return;
+  }
+
+  // Spot the word: fixtures put the word at position 2, so index 1.
+  if (screen.queryByText('Find the word in the ayah')) {
+    await user.click(screen.getByTestId('token-1'));
+    await settle();
+    return;
+  }
+
+  // Arabic -> meaning
+  if (screen.queryByText('Choose the meaning')) {
+    const arabic = document.querySelector('[lang="ar"]')?.textContent?.trim() ?? '';
+    const answer = MEANING_BY_ARABIC.get(arabic);
+    if (answer) {
+      await user.click(screen.getByText(answer));
+      await settle();
+      return;
+    }
+  }
+
+  // Meaning -> Arabic
+  if (screen.queryByText('Choose the Arabic')) {
+    const prompt = screen.getByText(/demo word \d+ \(not real content\)/).textContent ?? '';
+    const arabic = ARABIC_BY_MEANING.get(prompt.trim());
+    const target = [...document.querySelectorAll('button [lang="ar"]')].find(
+      (node) => node.textContent?.trim() === arabic,
+    );
+    if (target?.parentElement) {
+      await user.click(target.parentElement);
+      await settle();
+      return;
+    }
+  }
+
+  // Nothing recognised: let the UI settle and try again.
+  await settle();
+}
+
+/** Waits out the feedback pause between steps. */
+async function settle(): Promise<void> {
+  await waitFor(() => expect(screen.queryByText('That’s right')).toBeNull(), { timeout: 4000 });
+}

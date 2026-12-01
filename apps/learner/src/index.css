@@ -2,34 +2,76 @@
 @import 'tailwindcss';
 
 /*
- * `inline` so the utilities point at the shared variables rather than copying
- * the font stacks — swapping the Quran font stays a one-file change in
- * packages/shared/src/styles/fonts.css.
+ * Palette: deep green and warm gold on off-white. Dark mode keeps the same
+ * hues and moves the surfaces, so the app reads as one design in either mode.
  */
 @theme inline {
   --font-quran: var(--font-quran-stack);
   --font-bangla: var(--font-bangla-stack);
   --font-sans: var(--font-bangla-stack);
 
-  --color-ink: #1c1917;
-  --color-paper: #fffdf7;
-  --color-brand: #0f766e;
+  --color-surface: var(--c-surface);
+  --color-raised: var(--c-raised);
+  --color-ink: var(--c-ink);
+  --color-muted: var(--c-muted);
+  --color-line: var(--c-line);
+  --color-green: var(--c-green);
+  --color-green-soft: var(--c-green-soft);
+  --color-gold: var(--c-gold);
+  --color-gold-soft: var(--c-gold-soft);
+  --color-right: var(--c-right);
+  --color-wrong: var(--c-wrong);
+}
+
+:root {
+  --c-surface: #fbf9f3;
+  --c-raised: #ffffff;
+  --c-ink: #1b2420;
+  --c-muted: #6b7a73;
+  --c-line: #e4e0d5;
+  --c-green: #11564a;
+  --c-green-soft: #e4efe9;
+  --c-gold: #b4873a;
+  --c-gold-soft: #f6ecd9;
+  --c-right: #1d7a54;
+  --c-wrong: #a8552f;
+  --text-scale: 1;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --c-surface: #101513;
+  --c-raised: #19211e;
+  --c-ink: #ecf1ee;
+  --c-muted: #93a49c;
+  --c-line: #28332e;
+  --c-green: #4fbfa0;
+  --c-green-soft: #16302a;
+  --c-gold: #d8ab5c;
+  --c-gold-soft: #2d2518;
+  --c-right: #52c08c;
+  --c-wrong: #e08a5c;
+  color-scheme: dark;
 }
 
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    font-size: calc(100% * var(--text-scale));
   }
 
   body {
-    @apply bg-paper text-ink font-bangla antialiased;
+    @apply bg-surface text-ink font-bangla antialiased;
+    /* Safe areas for iPhone notch / home indicator. */
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+      env(safe-area-inset-left);
+    overscroll-behavior-y: none;
   }
 
-  /* Arabic: always the Quran font, always right-to-left, harakat intact. */
+  /* Arabic: always the Quran font, full harakat, right to left. */
   [lang='ar'] {
     font-family: var(--font-quran-stack);
     direction: rtl;
-    /* Keep diacritics and ligature shaping; never substitute glyphs. */
     font-feature-settings:
       'liga' 1,
       'calt' 1;
@@ -39,4 +81,22 @@
   [lang='bn'] {
     font-family: var(--font-bangla-stack);
   }
+
+  button {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@utility card {
+  @apply rounded-3xl border border-line bg-raised;
 }

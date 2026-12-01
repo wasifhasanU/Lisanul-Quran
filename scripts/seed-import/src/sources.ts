@@ -54,7 +54,7 @@ export const SOURCES = {
   },
   qulWbwEn: {
     id: 'qul-wbw-en-92',
-    name: 'QUL — English word-by-word translation (resource 92)',
+    name: 'QUL — English word-by-word translation',
     version: 'resource 92',
     url: 'https://qul.tarteel.ai/resources/translation/92',
     licence: 'QUL states: "We don\'t have copyright information for this resource."',
@@ -69,7 +69,7 @@ export const SOURCES = {
   },
   qulWbwBn: {
     id: 'qul-wbw-bn-94',
-    name: 'QUL — Bengali word-by-word translation (resource 94)',
+    name: 'QUL — Bengali word-by-word translation',
     version: 'resource 94',
     url: 'https://qul.tarteel.ai/resources/translation/94',
     licence: 'QUL states: "We don\'t have copyright information for this resource."',

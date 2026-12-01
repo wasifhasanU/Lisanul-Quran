@@ -17,6 +17,8 @@ export interface Occurrence {
   surah: number;
   ayah: number;
   word: number;
+  /** True when the segment is the entire written word at that position. */
+  isWholeWord: boolean;
 }
 
 export interface ChosenExample {
@@ -26,6 +28,11 @@ export interface ChosenExample {
   text: string;
   /** The inflected form as it appears in the ayah, for highlighting. */
   surfaceForm: string;
+  /**
+   * True when the chosen occurrence is a complete written word. A word-by-word
+   * meaning may only be taken from such an occurrence.
+   */
+  isWholeWord: boolean;
 }
 
 export function chooseExample(
@@ -45,17 +52,23 @@ export function chooseExample(
   if (candidates.length === 0) return null;
 
   candidates.sort((a, b) => {
-    // 1. A well-known short surah wins.
+    // 1. An occurrence where the item is the whole written word wins outright.
+    //    Anything else would attach a whole word's meaning to one piece of it.
+    const wholeA = a.occurrence.isWholeWord ? 0 : 1;
+    const wholeB = b.occurrence.isWholeWord ? 0 : 1;
+    if (wholeA !== wholeB) return wholeA - wholeB;
+
+    // 2. A well-known short surah wins.
     const knownA = isWellKnownShortSurah(a.occurrence.surah) ? 0 : 1;
     const knownB = isWellKnownShortSurah(b.occurrence.surah) ? 0 : 1;
     if (knownA !== knownB) return knownA - knownB;
 
-    // 2. Then the shortest ayah.
+    // 3. Then the shortest ayah.
     if (a.ayah.words.length !== b.ayah.words.length) {
       return a.ayah.words.length - b.ayah.words.length;
     }
 
-    // 3. Then earliest, so the choice is stable across runs.
+    // 4. Then earliest, so the choice is stable across runs.
     return (
       a.occurrence.surah - b.occurrence.surah ||
       a.occurrence.ayah - b.occurrence.ayah ||
@@ -70,5 +83,6 @@ export function chooseExample(
     wordPosition: best.occurrence.word,
     text: best.ayah.text,
     surfaceForm: best.surfaceForm,
+    isWholeWord: best.occurrence.isWholeWord,
   };
 }

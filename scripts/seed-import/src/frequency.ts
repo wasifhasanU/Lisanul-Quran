@@ -1,5 +1,5 @@
 import type { Segment } from './parse/corpus.ts';
-import { wordTypeFor, type WordTypeName } from './parse/corpus.ts';
+import { segmentsPerWord, wordTypeFor, type WordTypeName } from './parse/corpus.ts';
 
 /**
  * Counts vocabulary across the whole Quran.
@@ -21,12 +21,29 @@ export interface Entry {
   /** Buckwalter root, from the most common rooted occurrence. */
   root: string | null;
   count: number;
-  occurrences: Array<{ surah: number; ayah: number; word: number }>;
+  occurrences: Occurrence[];
+  /** True if this item ever appears as a complete written word on its own. */
+  everWholeWord: boolean;
+}
+
+export interface Occurrence {
+  surah: number;
+  ayah: number;
+  word: number;
+  /**
+   * True when this segment is the entire written word at that position.
+   *
+   * It matters because word-by-word translations describe whole words. A
+   * prefix segment inside وَٱلْجِبَالَ is not "and the mountains" — the whole
+   * word is. Meanings may only be taken from an occurrence where this is true.
+   */
+  isWholeWord: boolean;
 }
 
 export function countVocabulary(segments: Segment[]): Entry[] {
   const entries = new Map<string, Entry>();
   const rootVotes = new Map<string, Map<string, number>>();
+  const perWord = segmentsPerWord(segments);
 
   for (const seg of segments) {
     const kind: Entry['kind'] = seg.lemma ? 'lemma' : 'form';
@@ -46,12 +63,20 @@ export function countVocabulary(segments: Segment[]): Entry[] {
         root: null,
         count: 0,
         occurrences: [],
+        everWholeWord: false,
       };
       entries.set(key, entry);
     }
 
+    const isWholeWord = (perWord.get(`${seg.surah}:${seg.ayah}:${seg.word}`) ?? 1) === 1;
     entry.count += 1;
-    entry.occurrences.push({ surah: seg.surah, ayah: seg.ayah, word: seg.word });
+    entry.occurrences.push({
+      surah: seg.surah,
+      ayah: seg.ayah,
+      word: seg.word,
+      isWholeWord,
+    });
+    if (isWholeWord) entry.everWholeWord = true;
 
     if (seg.root) {
       const votes = rootVotes.get(key) ?? new Map<string, number>();

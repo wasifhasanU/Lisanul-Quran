@@ -64,6 +64,9 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
+    setupFiles: ['./vitest.setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
+    // The full-lesson test walks a real lesson with its real feedback pauses.
+    testTimeout: 60_000,
   },
 });

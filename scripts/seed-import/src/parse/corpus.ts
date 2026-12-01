@@ -100,3 +100,20 @@ export function wordTypeFor(tag: string): WordTypeName {
   // negations, particles of every kind. That includes the attached prefixes.
   return 'particle';
 }
+
+/**
+ * How many morphological segments make up each written word, keyed
+ * `surah:ayah:word`.
+ *
+ * This is what tells us whether a segment IS the whole word or only part of
+ * one — the difference between وَ standing alone and وَ as the prefix of
+ * وَٱلْجِبَالَ.
+ */
+export function segmentsPerWord(segments: readonly Segment[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const seg of segments) {
+    const key = `${seg.surah}:${seg.ayah}:${seg.word}`;
+    counts.set(key, Math.max(counts.get(key) ?? 0, seg.segment));
+  }
+  return counts;
+}

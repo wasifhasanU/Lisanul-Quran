@@ -74,12 +74,22 @@ export function buildDataset(): Dataset {
     const root = entry.root ? buckwalterToArabic(entry.root) : null;
     const example = chooseExample(entry.occurrences, ayahs);
 
-    // Meanings are keyed by a specific occurrence. The example occurrence is
-    // the one shown on the card, so its meaning is the one that belongs here.
-    const locationKey = example ? `${example.surah}:${example.ayah}:${example.wordPosition}` : null;
+    // Word-by-word translations describe a WHOLE written word. Taking one for a
+    // prefix or suffix segment would attach the meaning of وَٱلْجِبَالَ
+    // ("and the mountains") to the bare conjunction وَ — false, and worse than
+    // an empty field (CLAUDE.md rule 1). A meaning is therefore taken only when
+    // the chosen occurrence is the complete word.
+    const locationKey =
+      example && example.isWholeWord
+        ? `${example.surah}:${example.ayah}:${example.wordPosition}`
+        : null;
 
     const meaning_en = locationKey ? (en.translations.get(locationKey) ?? null) : null;
     const meaning_bn = locationKey ? (bn.translations.get(locationKey) ?? null) : null;
+
+    // Items that never stand alone — the attached prefixes and suffixes — get
+    // no meaning from any source, and say so for the expert who will fill it.
+    const partOfWordOnly = !entry.everWholeWord;
 
     const sources: Record<string, string> = {
       import_key: `${IMPORT_VERSION}:${entry.key}`,
@@ -106,7 +116,11 @@ export function buildDataset(): Dataset {
       translit_bn: null,
       translit_en: null,
       quran_count: entry.count,
-      expert_note: null,
+      expert_note: partOfWordOnly
+        ? 'Attached prefix/suffix: it never appears as a word on its own, so no ' +
+          'word-by-word source gives its meaning. An expert needs to supply the ' +
+          'meaning and the vowelled form.'
+        : null,
       sources,
       example: example
         ? {
@@ -146,7 +160,11 @@ export function summarise(dataset: Dataset): string[] {
 
   lines.push('');
   lines.push('Fields left empty:');
-  lines.push(`  meaning_bn:  ${empty((w) => w.meaning_bn)} of ${dataset.words.length}`);
+  const partials = dataset.words.filter((w) => w.expert_note).length;
+  lines.push(
+    `  meaning_bn:  ${empty((w) => w.meaning_bn)} of ${dataset.words.length}` +
+      ` (${partials} are attached prefixes/suffixes with no standalone meaning)`,
+  );
   lines.push(`  meaning_en:  ${empty((w) => w.meaning_en)} of ${dataset.words.length}`);
   lines.push(
     `  translit_en: ${dataset.words.length} of ${dataset.words.length} (no source carries it)`,

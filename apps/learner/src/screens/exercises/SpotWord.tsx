@@ -1,0 +1,80 @@
+import { Fragment } from 'react';
+import { motion } from 'motion/react';
+import type { SpotWordStep } from '../../domain/lesson.ts';
+import type { Language } from '../../data/types.ts';
+import { meaningIn } from '../../data/types.ts';
+
+interface Props {
+  step: SpotWordStep;
+  language: Language;
+  answered: { index: number; correct: boolean } | null;
+  onAnswer: (index: number) => void;
+}
+
+/** Tap the word inside the ayah. */
+export function SpotWord({ step, language, answered, onAnswer }: Props) {
+  const meaning = meaningIn(step.word, language);
+
+  return (
+    <div>
+      <p className="mb-2 text-center text-xs font-medium uppercase tracking-wide text-muted">
+        {language === 'bn' ? 'আয়াতে শব্দটি খুঁজুন' : 'Find the word in the ayah'}
+      </p>
+
+      <div className="mb-6 text-center">
+        <p lang="ar" dir="rtl" className="font-quran text-4xl leading-[1.8]">
+          {step.word.arabic}
+        </p>
+        {meaning && (
+          <p lang={language} className="mt-1 text-sm text-muted">
+            {meaning}
+          </p>
+        )}
+      </div>
+
+      <div className="card px-4 py-6">
+        <p lang="ar" dir="rtl" className="text-center font-quran text-3xl leading-[2.3]">
+          {step.tokens.map((token, index) => {
+            const isAnswer = index === step.answerIndex;
+            const chosen = answered?.index === index;
+            const show =
+              answered === null
+                ? 'idle'
+                : chosen && answered.correct
+                  ? 'right'
+                  : chosen
+                    ? 'wrong'
+                    : !answered.correct && isAnswer
+                      ? 'reveal'
+                      : 'idle';
+
+            return (
+              <Fragment key={`${token}-${index}`}>
+                {index > 0 && ' '}
+                <motion.button
+                  disabled={answered !== null}
+                  onClick={() => onAnswer(index)}
+                  whileTap={answered ? undefined : { scale: 0.94 }}
+                  data-testid={`token-${index}`}
+                  className={`mx-0.5 inline-block rounded-lg px-1.5 py-0.5 transition-colors ${
+                    show === 'right' || show === 'reveal'
+                      ? 'bg-green text-white'
+                      : show === 'wrong'
+                        ? 'bg-gold-soft'
+                        : ''
+                  }`}
+                >
+                  {token}
+                </motion.button>
+              </Fragment>
+            );
+          })}
+        </p>
+
+        <p className="mt-4 text-center text-[11px] text-muted">
+          {language === 'bn' ? 'সূরা' : 'Surah'} {step.surah}:{step.ayah}
+        </p>
+      </div>
+    </div>
+  );
+}

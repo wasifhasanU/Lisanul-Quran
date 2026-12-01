@@ -19,8 +19,8 @@ describe('choosing an example ayah', () => {
   it('prefers a well-known short surah over a long one', () => {
     const chosen = chooseExample(
       [
-        { surah: 2, ayah: 255, word: 1 },
-        { surah: 112, ayah: 1, word: 2 },
+        { surah: 2, ayah: 255, word: 1, isWholeWord: true },
+        { surah: 112, ayah: 1, word: 2, isWholeWord: true },
       ],
       AYAHS,
     );
@@ -31,8 +31,8 @@ describe('choosing an example ayah', () => {
   it('prefers the shortest ayah among equally well-known surahs', () => {
     const chosen = chooseExample(
       [
-        { surah: 112, ayah: 1, word: 1 },
-        { surah: 114, ayah: 2, word: 1 },
+        { surah: 112, ayah: 1, word: 1, isWholeWord: true },
+        { surah: 114, ayah: 2, word: 1, isWholeWord: true },
       ],
       AYAHS,
     );
@@ -40,13 +40,33 @@ describe('choosing an example ayah', () => {
   });
 
   it('returns the inflected surface form at that position', () => {
-    const chosen = chooseExample([{ surah: 114, ayah: 2, word: 2 }], AYAHS);
+    const chosen = chooseExample([{ surah: 114, ayah: 2, word: 2, isWholeWord: true }], AYAHS);
     expect(chosen?.surfaceForm).toBe('epsilon');
     expect(chosen?.wordPosition).toBe(2);
   });
 
+  it('prefers an occurrence where the item is the whole word', () => {
+    // 112:1 is a well-known short surah, but there the item is only part of a
+    // word; 2:255 is long, but the item stands alone. Standing alone wins,
+    // because a word-by-word meaning only describes a whole word.
+    const chosen = chooseExample(
+      [
+        { surah: 112, ayah: 1, word: 1, isWholeWord: false },
+        { surah: 2, ayah: 255, word: 1, isWholeWord: true },
+      ],
+      AYAHS,
+    );
+    expect(chosen?.surah).toBe(2);
+    expect(chosen?.isWholeWord).toBe(true);
+  });
+
+  it('reports when every occurrence is only part of a word', () => {
+    const chosen = chooseExample([{ surah: 112, ayah: 1, word: 1, isWholeWord: false }], AYAHS);
+    expect(chosen?.isWholeWord).toBe(false);
+  });
+
   it('gives nothing rather than guessing when the ayah is unknown', () => {
-    expect(chooseExample([{ surah: 50, ayah: 1, word: 1 }], AYAHS)).toBeNull();
+    expect(chooseExample([{ surah: 50, ayah: 1, word: 1, isWholeWord: true }], AYAHS)).toBeNull();
   });
 
   it('treats al-Fatiha and juz amma as well known', () => {

@@ -1,0 +1,26 @@
+import type { Word, WordExample } from '@lisanul/shared';
+
+/** A published word plus its examples, as the learner app uses it. */
+export interface LearnerWord extends Word {
+  status: 'published';
+  examples: WordExample[];
+}
+
+export type Language = 'bn' | 'en';
+
+/** The meaning in the learner's chosen language, or null if no expert has
+ *  supplied one. Never falls back to the other language silently — a missing
+ *  Bangla meaning is shown as missing, not quietly replaced by English. */
+export function meaningIn(word: LearnerWord, language: Language): string | null {
+  const value = language === 'bn' ? word.meaning_bn : word.meaning_en;
+  return value && value.trim().length > 0 ? value : null;
+}
+
+export function translitIn(word: LearnerWord, language: Language): string | null {
+  const value = language === 'bn' ? word.translit_bn : word.translit_en;
+  return value && value.trim().length > 0 ? value : null;
+}
+
+export function hasAudio(word: LearnerWord): boolean {
+  return Boolean(word.audio_normal_path);
+}

@@ -1,0 +1,106 @@
+import { LEARNER_VISIBLE_STATUS } from '@lisanul/shared';
+import { supabase } from '../supabase.ts';
+import { cacheWords, getCachedWords, getLastSyncedAt } from '../store/db.ts';
+import type { LearnerWord } from './types.ts';
+
+/**
+ * Loading published words.
+ *
+ * Two rules meet here:
+ *   - only published words are ever read (CLAUDE.md rule 2). The database
+ *     enforces this through RLS; the explicit filter below is a second layer,
+ *     never the only one.
+ *   - the app must work offline (rule 5), so every successful fetch is cached
+ *     and the cache is what the app reads when the network is gone.
+ */
+
+const SELECT =
+  'id, unit_id, sort_order, arabic, root, word_type, meaning_bn, meaning_en, ' +
+  'translit_bn, translit_en, audio_normal_path, audio_slow_path, quran_count, ' +
+  'expert_note, status, expert_reviewed, created_by, reviewed_by, published_at, ' +
+  'created_at, updated_at, sources, word_examples(*)';
+
+/**
+ * How long to wait for the network before falling back to what is on the
+ * device. An offline-first app must never sit on a loading screen because a
+ * request is hanging — a captive portal or a dead connection should look the
+ * same as being offline, and quickly.
+ */
+export const NETWORK_TIMEOUT_MS = 5_000;
+
+class TimeoutError extends Error {
+  constructor() {
+    super(`No response within ${NETWORK_TIMEOUT_MS}ms`);
+    this.name = 'TimeoutError';
+  }
+}
+
+function withTimeout<T>(work: PromiseLike<T>, ms = NETWORK_TIMEOUT_MS): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new TimeoutError()), ms);
+    Promise.resolve(work).then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      },
+    );
+  });
+}
+
+export interface LoadResult {
+  words: LearnerWord[];
+  source: 'network' | 'cache';
+  lastSyncedAt: string | null;
+  /** Set when the network failed and the cache was used instead. */
+  offlineReason?: string;
+}
+
+export async function loadPublishedWords(): Promise<LoadResult> {
+  try {
+    const { data, error } = await withTimeout(
+      supabase
+        .from('words')
+        .select(SELECT)
+        .eq('status', LEARNER_VISIBLE_STATUS)
+        .order('sort_order', { ascending: true }),
+    );
+
+    if (error) throw new Error(error.message);
+
+    const words = (data ?? []).map(toLearnerWord).filter(isPublished);
+    if (words.length > 0) await cacheWords(words);
+
+    return { words, source: 'network', lastSyncedAt: await getLastSyncedAt() };
+  } catch (error) {
+    const cached = await getCachedWords();
+    return {
+      words: cached.filter(isPublished),
+      source: 'cache',
+      lastSyncedAt: await getLastSyncedAt(),
+      offlineReason: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+/**
+ * Last line of defence. Even if a cached row were somehow stale, or the query
+ * above were ever changed carelessly, nothing but a published word reaches a
+ * screen.
+ */
+function isPublished(word: LearnerWord): boolean {
+  return word.status === LEARNER_VISIBLE_STATUS;
+}
+
+interface RawWord extends Omit<LearnerWord, 'examples'> {
+  word_examples?: LearnerWord['examples'] | null;
+}
+
+function toLearnerWord(row: unknown): LearnerWord {
+  const raw = row as RawWord;
+  const { word_examples, ...word } = raw;
+  return { ...word, examples: word_examples ?? [] } as LearnerWord;
+}
