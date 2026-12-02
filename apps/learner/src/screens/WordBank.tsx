@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { copy } from '../copy.ts';
 import { meaningIn, type LearnerWord } from '../data/types.ts';
 import { useApp } from '../store/app.tsx';
 import { Screen } from '../ui/Screen.tsx';
@@ -8,7 +9,7 @@ import { WordCard } from '../ui/WordCard.tsx';
 
 /** Every word the learner has met, searchable. */
 export function WordBank() {
-  const { words, progress, settings } = useApp();
+  const { words, surahs, progress, settings } = useApp();
   const language = settings.language;
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<LearnerWord | null>(null);
@@ -45,11 +46,12 @@ export function WordBank() {
       />
 
       {learned.length === 0 && (
-        <p className="mt-10 text-center text-sm text-muted">
-          {language === 'bn'
-            ? 'একটি পাঠ শেষ করলে শব্দ এখানে আসবে।'
-            : 'Finish a lesson and your words appear here.'}
-        </p>
+        <div className="mt-10 text-center">
+          <p className="text-base font-semibold">{copy(language).emptyBankTitle}</p>
+          <p className="mx-auto mt-2 max-w-xs text-sm text-muted">
+            {copy(language).emptyBankBody}
+          </p>
+        </div>
       )}
 
       <ul className="space-y-2">
@@ -107,6 +109,7 @@ export function WordBank() {
               className="w-full max-w-sm"
             >
               <WordCard
+                surahs={surahs}
                 word={open}
                 language={language}
                 showTransliteration={settings.showTransliteration}

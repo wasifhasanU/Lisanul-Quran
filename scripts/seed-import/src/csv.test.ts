@@ -6,6 +6,7 @@ const dataset: Dataset = {
   generated_at: '2026-11-26T00:00:00.000Z',
   import_version: 'seed-v1',
   notes: [],
+  surahs: [],
   words: [
     {
       import_key: 'seed-v1:lemma:{ll~ah:PN',

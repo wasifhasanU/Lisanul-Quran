@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { motion } from 'motion/react';
+import { digits } from '../copy.ts';
 import { accuracy, type LessonScore } from '../domain/xp.ts';
 import { displayedStreak } from '../domain/streak.ts';
 import { feedbackCelebrate } from '../audio/tones.ts';
@@ -49,15 +50,18 @@ export function LessonComplete({ score, earnedXp, onDone }: Props) {
           transition={{ delay: 0.25 }}
           className="mt-3 text-4xl font-bold text-gold"
         >
-          +{earnedXp} XP
+          +{digits(earnedXp, language)} XP
         </motion.p>
       </motion.div>
 
       <div className="mt-10 grid grid-cols-3 gap-3 text-center">
         {[
-          [language === 'bn' ? 'নতুন' : 'New', String(score.newWords)],
-          [language === 'bn' ? 'সঠিক' : 'Correct', `${Math.round(accuracy(score) * 100)}%`],
-          [language === 'bn' ? 'ধারা' : 'Streak', `${streak} 🔥`],
+          [language === 'bn' ? 'নতুন' : 'New', digits(score.newWords, language)],
+          [
+            language === 'bn' ? 'সঠিক' : 'Correct',
+            `${digits(Math.round(accuracy(score) * 100), language)}%`,
+          ],
+          [language === 'bn' ? 'ধারা' : 'Streak', `${digits(streak, language)} 🔥`],
         ].map(([label, value]) => (
           <motion.div
             key={label}

@@ -1,14 +1,22 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { buildLesson, requeue, type LessonStep } from '../domain/lesson.ts';
+import {
+  buildLesson,
+  canReturnToPreviousWord,
+  introProgress,
+  requeue,
+  type LessonStep,
+} from '../domain/lesson.ts';
 import type { Grade } from '../domain/srs.ts';
 import type { LearnerWord } from '../data/types.ts';
 import { meaningIn } from '../data/types.ts';
 import type { LessonScore } from '../domain/xp.ts';
 import { feedbackCorrect, feedbackWrong, unlockAudio } from '../audio/tones.ts';
+import { copy, digits } from '../copy.ts';
 import { useApp } from '../store/app.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Feedback, FeedbackShell } from '../ui/Feedback.tsx';
+import { isBackSwipe } from '../ui/gestures.ts';
 import { Screen } from '../ui/Screen.tsx';
 import { WordCard } from '../ui/WordCard.tsx';
 import { ChooseArabic, ChooseMeaning } from './exercises/Choice.tsx';
@@ -35,7 +43,14 @@ type FeedbackState = 'idle' | 'right' | 'wrong';
  * failed and nothing scolds.
  */
 export function Lesson({ lessonId, words, review = false, onFinish, onQuit }: Props) {
-  const { words: allWords, settings, gradeWord, introduceWord, completeLesson } = useApp();
+  const {
+    words: allWords,
+    surahs,
+    settings,
+    gradeWord,
+    introduceWord,
+    completeLesson,
+  } = useApp();
   const language = settings.language;
 
   const lesson = useMemo(
@@ -59,9 +74,16 @@ export function Lesson({ lessonId, words, review = false, onFinish, onQuit }: Pr
   const [correction, setCorrection] = useState<string | undefined>();
   const [score, setScore] = useState<LessonScore>({ correct: 0, wrong: 0, newWords: 0 });
   const [finishing, setFinishing] = useState(false);
+  // Which way the cards should slide: forward by default, backwards when the
+  // learner returns to a word, so going back looks like going back.
+  const [direction, setDirection] = useState<1 | -1>(1);
+  // Which words have already been counted as new. Going back to a card and
+  // forward again must not count the same word twice.
+  const counted = useRef<Set<string>>(new Set());
 
   const step = queue[index];
   const total = queue.length;
+  const t = copy(language);
 
   const settle = useCallback(
     (correct: boolean, grade: Grade, stepWords: LearnerWord[], revealText?: string) => {
@@ -99,6 +121,38 @@ export function Lesson({ lessonId, words, review = false, onFinish, onQuit }: Pr
     [gradeWord, index, settings.soundEffects, settings.vibration],
   );
 
+  /**
+   * Moves on from a word card.
+   *
+   * Both halves are deliberately tap-proof. A card takes a moment to animate
+   * out and its button is still on screen while it does, so an impatient double
+   * tap arrives twice from the same card: the word must be counted once, and
+   * the second tap must not carry the learner past the next word unseen.
+   */
+  const leaveIntro = useCallback(
+    (wordId: string) => {
+      void introduceWord(wordId);
+      if (!counted.current.has(wordId)) {
+        counted.current.add(wordId);
+        setScore((current) => ({ ...current, newWords: current.newWords + 1 }));
+      }
+      setDirection(1);
+      setIndex((current) => {
+        const showing = queue[current];
+        // Only the card actually on screen may advance the lesson.
+        if (showing?.kind !== 'intro' || showing.word.id !== wordId) return current;
+        return current + 1;
+      });
+    },
+    [introduceWord, queue],
+  );
+
+  const goBackOneWord = useCallback(() => {
+    if (!canReturnToPreviousWord(queue, index)) return;
+    setDirection(-1);
+    setIndex((current) => Math.max(0, current - 1));
+  }, [index, queue]);
+
   const finish = useCallback(async () => {
     setFinishing(true);
     const earned = await completeLesson(lessonId, score);
@@ -116,6 +170,8 @@ export function Lesson({ lessonId, words, review = false, onFinish, onQuit }: Pr
   }
 
   const progress = total === 0 ? 0 : index / total;
+  const introAt = introProgress(queue, index);
+  const canGoBack = canReturnToPreviousWord(queue, index);
 
   return (
     <Screen>
@@ -123,6 +179,7 @@ export function Lesson({ lessonId, words, review = false, onFinish, onQuit }: Pr
         <button
           onClick={onQuit}
           aria-label={language === 'bn' ? 'বন্ধ করুন' : 'Close'}
+          data-testid="lesson-quit"
           className="text-xl text-muted"
         >
           ✕
@@ -135,40 +192,67 @@ export function Lesson({ lessonId, words, review = false, onFinish, onQuit }: Pr
           />
         </div>
         <span className="text-xs tabular-nums text-muted">
-          {Math.min(index + 1, total)}/{total}
+          {digits(Math.min(index + 1, total), language)}/{digits(total, language)}
         </span>
       </header>
 
       <AnimatePresence mode="wait">
         <motion.div
           key={step.id}
-          initial={{ opacity: 0, x: 24 }}
+          initial={{ opacity: 0, x: 24 * direction }}
           animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -24 }}
+          exit={{ opacity: 0, x: -24 * direction }}
           transition={{ duration: 0.22 }}
+          // Swiping right returns to the previous word card, and only there:
+          // dragging is off for every exercise, so an answer already given can
+          // never be swiped back into view.
+          drag={canGoBack ? 'x' : false}
+          dragDirectionLock
+          dragConstraints={{ left: 0, right: 0 }}
+          dragElastic={{ top: 0, bottom: 0, left: 0, right: 0.4 }}
+          onDragEnd={(_event, info) => {
+            if (isBackSwipe(info.offset.x, info.velocity.x)) goBackOneWord();
+          }}
         >
           <FeedbackShell state={feedback}>
             {step.kind === 'intro' && (
               <div>
-                <p className="mb-4 text-center text-xs font-medium uppercase tracking-wide text-muted">
-                  {language === 'bn' ? 'নতুন শব্দ' : 'New word'}
-                </p>
+                <div className="relative mb-4 flex flex-col items-center">
+                  {canGoBack && (
+                    <button
+                      onClick={goBackOneWord}
+                      aria-label={t.previousWord}
+                      data-testid="intro-back"
+                      className="absolute -top-1 left-0 flex min-h-[3rem] min-w-[3rem] items-center justify-start text-xl text-muted"
+                    >
+                      <span aria-hidden="true">←</span>
+                    </button>
+                  )}
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted">
+                    {t.newWord}
+                  </p>
+                  {introAt && (
+                    <p
+                      className="mt-1 text-xs tabular-nums text-muted"
+                      data-testid="intro-progress"
+                    >
+                      {t.wordOf(digits(introAt.position, language), digits(introAt.total, language))}
+                    </p>
+                  )}
+                </div>
                 <WordCard
                   word={step.word}
                   language={language}
                   showTransliteration={settings.showTransliteration}
+                  surahs={surahs}
                 />
                 <Button
                   full
                   className="mt-6"
                   data-testid="intro-continue"
-                  onClick={() => {
-                    void introduceWord(step.word.id);
-                    setScore((c) => ({ ...c, newWords: c.newWords + 1 }));
-                    setIndex((c) => c + 1);
-                  }}
+                  onClick={() => leaveIntro(step.word.id)}
                 >
-                  {language === 'bn' ? 'বুঝেছি' : 'Got it'}
+                  {t.gotIt}
                 </Button>
               </div>
             )}
@@ -177,6 +261,7 @@ export function Lesson({ lessonId, words, review = false, onFinish, onQuit }: Pr
               <ChooseMeaning
                 step={step}
                 language={language}
+                showTransliteration={settings.showTransliteration}
                 answered={answered}
                 onAnswer={(value) => {
                   if (answered) return;
@@ -235,6 +320,7 @@ export function Lesson({ lessonId, words, review = false, onFinish, onQuit }: Pr
               <SpotWord
                 step={step}
                 language={language}
+                showTransliteration={settings.showTransliteration}
                 answered={
                   answered ? { index: Number(answered.value), correct: answered.correct } : null
                 }

@@ -23,6 +23,7 @@
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
     "db:test": "supabase test db",
+    "db:test:local": "./supabase/tests/local/run.sh",
     "db:diff": "supabase db diff",
     "db:push:local": "supabase db push",
     "db:push:remote": "supabase db push --remote",

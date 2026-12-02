@@ -56,7 +56,8 @@ async function run(command: string): Promise<void> {
       const result = await importDataset(dataset);
       console.log(
         `  inserted ${result.inserted}, updated ${result.updated}, ` +
-          `${result.unitsCreated} units, ${result.examplesWritten} examples`,
+          `${result.unitsCreated} units, ${result.examplesWritten} examples, ` +
+          `${result.surahsWritten} surah names`,
       );
       if (result.retired.length > 0) {
         console.log(

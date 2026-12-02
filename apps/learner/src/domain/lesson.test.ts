@@ -3,10 +3,13 @@ import { FIXTURE_WORDS } from '../data/fixtures.ts';
 import { meaningIn, type Language, type LearnerWord } from '../data/types.ts';
 import {
   buildLesson,
+  canReturnToPreviousWord,
+  introProgress,
   OPTIONS_PER_QUESTION,
   sameDisplayedMeaning,
   WORDS_PER_LESSON,
   type Lesson,
+  type LessonStep,
 } from './lesson.ts';
 
 /**
@@ -165,5 +168,46 @@ describe('no two options ever read the same', () => {
       });
       expect(collisions(lesson, language)).toEqual([]);
     }
+  });
+});
+
+describe('stepping through the new-word cards', () => {
+  const steps = (kinds: Array<LessonStep['kind']>) =>
+    kinds.map((kind, i) => ({ id: `s${i}`, kind }) as LessonStep);
+
+  it('counts position among the cards, not among all the steps', () => {
+    const lesson = steps(['intro', 'intro', 'intro', 'choose-meaning', 'flashcard']);
+    expect(introProgress(lesson, 0)).toEqual({ position: 1, total: 3 });
+    expect(introProgress(lesson, 2)).toEqual({ position: 3, total: 3 });
+  });
+
+  it('has no position for an exercise', () => {
+    const lesson = steps(['intro', 'choose-meaning']);
+    expect(introProgress(lesson, 1)).toBeNull();
+    expect(introProgress(lesson, 9)).toBeNull();
+  });
+
+  it('allows going back between cards', () => {
+    const lesson = steps(['intro', 'intro', 'intro']);
+    expect(canReturnToPreviousWord(lesson, 1)).toBe(true);
+    expect(canReturnToPreviousWord(lesson, 2)).toBe(true);
+  });
+
+  it('never allows going back from the first card', () => {
+    expect(canReturnToPreviousWord(steps(['intro', 'intro']), 0)).toBe(false);
+  });
+
+  it('never allows going back into or out of an exercise', () => {
+    const lesson = steps(['intro', 'intro', 'choose-meaning', 'flashcard']);
+    // Standing on the first exercise, the card behind it stays behind it:
+    // stepping back would be stepping into an answer already given.
+    expect(canReturnToPreviousWord(lesson, 2)).toBe(false);
+    expect(canReturnToPreviousWord(lesson, 3)).toBe(false);
+  });
+
+  it('allows nothing in a review session, which has no cards', () => {
+    const lesson = steps(['flashcard', 'choose-meaning', 'flashcard']);
+    expect(introProgress(lesson, 0)).toBeNull();
+    expect(canReturnToPreviousWord(lesson, 1)).toBe(false);
   });
 });

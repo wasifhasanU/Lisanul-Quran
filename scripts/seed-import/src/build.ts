@@ -17,8 +17,10 @@ import {
   needsExpertEye,
   type Consensus,
 } from './meanings.ts';
+import { loadAyahTranslations } from './parse/ayah.ts';
 import { loadCorpus } from './parse/corpus.ts';
 import { loadQulWordTranslations } from './parse/qul.ts';
+import { loadSurahNames, type SeedSurah } from './parse/surahs.ts';
 import { loadTanzil } from './parse/tanzil.ts';
 import { stamp } from './sources.ts';
 import type { WordTypeName } from './parse/corpus.ts';
@@ -81,6 +83,8 @@ export interface Dataset {
   generated_at: string;
   import_version: string;
   words: SeedWord[];
+  /** The 114 surah names, so a card can cite "Al-Ikhlas 112:2". */
+  surahs: SeedSurah[];
   notes: string[];
 }
 
@@ -98,6 +102,25 @@ export function buildDataset(): Dataset {
   notes.push(`English word meanings: ${en.detail}`);
   notes.push(`Bangla word meanings: ${bn.detail}`);
 
+  // Transliteration is word-by-word and keyed by position, exactly like the
+  // meanings, so it is chosen the same way: by vote across the occurrences
+  // written as the lemma is written. Taking it from whichever ayah supplied the
+  // example would give قَالَ the transliteration of qālū or yaqūlu.
+  const translitEn = loadQulWordTranslations('qulTranslitEn');
+  notes.push(`English transliteration: ${translitEn.detail}`);
+  notes.push(
+    'Bangla transliteration: no source exists — QUL has none at any level, so ' +
+      'translit_bn is left empty and Bangla learners see the English transliteration.',
+  );
+
+  const ayahEn = loadAyahTranslations('qulAyahEn');
+  const ayahBn = loadAyahTranslations('qulAyahBn');
+  notes.push(`English ayah translations: ${ayahEn.detail}`);
+  notes.push(`Bangla ayah translations: ${ayahBn.detail}`);
+
+  const surahNames = loadSurahNames();
+  notes.push(`Surah names: ${surahNames.detail}`);
+
   const all = countVocabulary(segments);
 
   /** Builds one word record from a corpus entry. */
@@ -110,6 +133,12 @@ export function buildDataset(): Dataset {
     // whichever gloss the example ayah happened to carry.
     const enConsensus = consensusMeaning(entry.occurrences, en.translations, ayahs, arabic);
     const bnConsensus = consensusMeaning(entry.occurrences, bn.translations, ayahs, arabic);
+    const translitConsensus = consensusMeaning(
+      entry.occurrences,
+      translitEn.translations,
+      ayahs,
+      arabic,
+    );
 
     const partOfWordOnly = !entry.everWholeWord;
 
@@ -122,6 +151,9 @@ export function buildDataset(): Dataset {
     if (root) sources.root = `${stamp('corpus')} — ROOT ${entry.root}`;
     if (enConsensus.meaning) sources.meaning_en = describe(stamp('qulWbwEn'), enConsensus);
     if (bnConsensus.meaning) sources.meaning_bn = describe(stamp('qulWbwBn'), bnConsensus);
+    if (translitConsensus.meaning) {
+      sources.translit_en = describe(stamp('qulTranslitEn'), translitConsensus);
+    }
     if (example) sources.example = `${stamp('tanzil')} — ${example.surah}:${example.ayah}`;
 
     const lowAgreement = needsExpertEye(enConsensus) || needsExpertEye(bnConsensus);
@@ -152,24 +184,15 @@ export function buildDataset(): Dataset {
       word_type: entry.wordType,
       meaning_bn: bnConsensus.meaning,
       meaning_en: enConsensus.meaning,
-      // No source in this import carries transliteration, so both stay empty.
+      // No source transliterates into Bangla script, so translit_bn stays
+      // empty and the app shows the English transliteration to everyone. The
+      // alternative would be transliterating by hand, which rule 1 forbids.
       translit_bn: null,
-      translit_en: null,
+      translit_en: translitConsensus.meaning,
       quran_count: entry.count,
       expert_note: notesForExpert.length > 0 ? notesForExpert.join(' ') : null,
       sources,
-      example: example
-        ? {
-            surah: example.surah,
-            ayah: example.ayah,
-            word_position: example.wordPosition,
-            arabic_text: example.text,
-            surface_form: example.surfaceForm,
-            translation_bn: null,
-            translation_en: null,
-            translation_source: null,
-          }
-        : null,
+      example: example ? describeExample(example, ayahEn, ayahBn) : null,
       harakat_warning: !hasHarakat(arabic)
         ? 'Lemma has no harakat at all — an expert must supply the vowelled form.'
         : !looksFullyVowelled(arabic)
@@ -244,6 +267,7 @@ export function buildDataset(): Dataset {
     generated_at: new Date().toISOString(),
     import_version: IMPORT_VERSION,
     words: [...level1, ...buildingBlocks, ...variants],
+    surahs: surahNames.surahs,
     notes,
   };
 
@@ -284,6 +308,37 @@ function asVariant(
   };
 }
 
+/**
+ * The example ayah with its translations attached.
+ *
+ * A translation is taken only where the source has that exact ayah. A missing
+ * one leaves the field empty and the card shows the Arabic alone.
+ */
+function describeExample(
+  example: { surah: number; ayah: number; wordPosition: number; text: string; surfaceForm: string },
+  ayahEn: { translations: Map<string, string> },
+  ayahBn: { translations: Map<string, string> },
+): SeedExample {
+  const key = `${example.surah}:${example.ayah}`;
+  const translationEn = ayahEn.translations.get(key) ?? null;
+  const translationBn = ayahBn.translations.get(key) ?? null;
+
+  const used: string[] = [];
+  if (translationBn) used.push(stamp('qulAyahBn'));
+  if (translationEn) used.push(stamp('qulAyahEn'));
+
+  return {
+    surah: example.surah,
+    ayah: example.ayah,
+    word_position: example.wordPosition,
+    arabic_text: example.text,
+    surface_form: example.surfaceForm,
+    translation_bn: translationBn,
+    translation_en: translationEn,
+    translation_source: used.length > 0 ? used.join(' / ') : null,
+  };
+}
+
 /** The corpus tag recorded in a kept word's provenance, for the variant note. */
 function keptTag(kept: SeedWord): string {
   return /tag (\S+)/.exec(kept.sources.word_type ?? '')?.[1] ?? 'unknown';
@@ -320,7 +375,12 @@ export function summarise(dataset: Dataset): string[] {
   lines.push(`  meaning_en empty:  ${empty(level1, (w) => w.meaning_en)}`);
   lines.push(`  root empty:        ${empty(level1, (w) => w.root)}`);
   lines.push(`  example empty:     ${empty(level1, (w) => w.example)}`);
-  lines.push(`  translit empty:    ${level1.length} (no source carries it)`);
+  lines.push(`  translit_en empty: ${empty(level1, (w) => w.translit_en)}`);
+  lines.push(`  translit_bn empty: ${level1.length} (no Bangla source exists)`);
+  lines.push(
+    `  example translation empty: bn ${empty(level1, (w) => w.example?.translation_bn)}, ` +
+      `en ${empty(level1, (w) => w.example?.translation_en)}`,
+  );
   lines.push(`  audio empty:       ${level1.length} (re-hosting not permitted)`);
   lines.push(
     `  flagged, meaning agreement under ${Math.round(AGREEMENT_THRESHOLD * 100)}%: ` +
@@ -331,6 +391,13 @@ export function summarise(dataset: Dataset): string[] {
   lines.push('');
   lines.push(`Building blocks — ${blocks.length} words, unpublished:`);
   lines.push(`  all awaiting an expert to write their meanings`);
+
+  lines.push('');
+  lines.push(
+    `Surah names — ${dataset.surahs.length} imported, ` +
+      `${dataset.surahs.filter((s) => s.name_simple).length} with a Latin name, ` +
+      '0 with a Bangla name (no source; experts fill name_bn in the portal).',
+  );
 
   lines.push('');
   lines.push(`Variant forms — ${variants.length} words, unpublished:`);

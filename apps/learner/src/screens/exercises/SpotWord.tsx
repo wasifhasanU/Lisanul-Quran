@@ -2,18 +2,20 @@ import { Fragment } from 'react';
 import { motion } from 'motion/react';
 import type { SpotWordStep } from '../../domain/lesson.ts';
 import type { Language } from '../../data/types.ts';
-import { meaningIn } from '../../data/types.ts';
+import { meaningIn, transliterationFor } from '../../data/types.ts';
 
 interface Props {
   step: SpotWordStep;
   language: Language;
+  showTransliteration: boolean;
   answered: { index: number; correct: boolean } | null;
   onAnswer: (index: number) => void;
 }
 
 /** Tap the word inside the ayah. */
-export function SpotWord({ step, language, answered, onAnswer }: Props) {
+export function SpotWord({ step, language, showTransliteration, answered, onAnswer }: Props) {
   const meaning = meaningIn(step.word, language);
+  const translit = transliterationFor(step.word, language);
 
   return (
     <div>
@@ -25,6 +27,11 @@ export function SpotWord({ step, language, answered, onAnswer }: Props) {
         <p lang="ar" dir="rtl" className="font-quran text-4xl leading-[1.8]">
           {step.word.arabic}
         </p>
+        {showTransliteration && translit && (
+          <p className="mt-1 text-sm italic text-muted" data-testid="transliteration">
+            {translit}
+          </p>
+        )}
         {meaning && (
           <p lang={language} className="mt-1 text-sm text-muted">
             {meaning}

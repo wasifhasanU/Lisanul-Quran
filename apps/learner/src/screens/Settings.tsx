@@ -1,3 +1,4 @@
+import { digits } from '../copy.ts';
 import { DAILY_GOALS } from '../domain/xp.ts';
 import type { TextSize, ThemePreference } from '../store/db.ts';
 import { useApp } from '../store/app.tsx';
@@ -30,7 +31,9 @@ export function Settings({ onCredits }: Props) {
       <Group label={t('দৈনিক লক্ষ্য', 'Daily goal')}>
         <Choices
           value={settings.dailyGoalMinutes}
-          options={DAILY_GOALS.map((m) => [m, `${m} ${t('মিনিট', 'min')}`] as const)}
+          options={DAILY_GOALS.map(
+            (m) => [m, `${digits(m, language)} ${t('মিনিট', 'min')}`] as const,
+          )}
           onChange={(value) => void updateSettings({ dailyGoalMinutes: value })}
         />
       </Group>

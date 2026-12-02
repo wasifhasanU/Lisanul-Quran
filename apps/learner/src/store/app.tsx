@@ -7,8 +7,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import type { Surah } from '@lisanul/shared';
 import { FIXTURE_WORDS, fixturesEnabled } from '../data/fixtures.ts';
-import { loadPublishedWords } from '../data/words.ts';
+import { loadPublishedWords, loadSurahs } from '../data/words.ts';
 import type { LearnerWord } from '../data/types.ts';
 import { review, type Grade } from '../domain/srs.ts';
 import { recordActivity, toLocalDate } from '../domain/streak.ts';
@@ -40,6 +41,8 @@ import {
 interface AppState {
   ready: boolean;
   words: LearnerWord[];
+  /** Surah names by number, for citing an example ayah. Empty until loaded. */
+  surahs: Map<number, Surah>;
   usingFixtures: boolean;
   offline: boolean;
   lastSyncedAt: string | null;
@@ -61,6 +64,7 @@ const AppContext = createContext<AppState | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [words, setWords] = useState<LearnerWord[]>([]);
+  const [surahs, setSurahs] = useState<Map<number, Surah>>(new Map());
   const [usingFixtures, setUsingFixtures] = useState(false);
   const [offline, setOffline] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -85,6 +89,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       const result = await loadPublishedWords();
       if (cancelled) return;
+
+      // Names are reference data: a missing one costs a card its surah name,
+      // nothing more, so this never holds up the app.
+      void loadSurahs().then((loaded) => {
+        if (!cancelled) setSurahs(new Map(loaded.map((surah) => [surah.number, surah])));
+      });
 
       // Fixtures only step in when the database genuinely has nothing and the
       // flag is set. They are never mixed with real content.
@@ -161,6 +171,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setSettings(DEFAULT_SETTINGS);
     setStats(defaultStats());
     setProgress(new Map());
+    setSurahs(new Map());
   }, []);
 
   const xpToday = stats.xpByDate[toLocalDate(new Date())] ?? 0;
@@ -169,6 +180,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => ({
       ready,
       words,
+      surahs,
       usingFixtures,
       offline,
       lastSyncedAt,
@@ -185,6 +197,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [
       ready,
       words,
+      surahs,
       usingFixtures,
       offline,
       lastSyncedAt,

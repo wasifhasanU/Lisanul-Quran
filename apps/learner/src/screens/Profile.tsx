@@ -1,4 +1,5 @@
 import { motion } from 'motion/react';
+import { digits } from '../copy.ts';
 import { computeCoverage, TOTAL_QURAN_SEGMENTS } from '../domain/coverage.ts';
 import { displayedStreak } from '../domain/streak.ts';
 import { useApp } from '../store/app.tsx';
@@ -13,9 +14,12 @@ export function Profile() {
   const coverage = computeCoverage({ counts: learnedWords.map((word) => word.quran_count) });
 
   const tiles = [
-    [language === 'bn' ? 'শেখা শব্দ' : 'Words learned', String(learnedWords.length)],
-    [language === 'bn' ? 'বর্তমান ধারা' : 'Current streak', `${displayedStreak(stats.streak, now)}`],
-    [language === 'bn' ? 'দীর্ঘতম ধারা' : 'Longest streak', String(stats.streak.longest)],
+    [language === 'bn' ? 'শেখা শব্দ' : 'Words learned', digits(learnedWords.length, language)],
+    [
+      language === 'bn' ? 'বর্তমান ধারা' : 'Current streak',
+      digits(displayedStreak(stats.streak, now), language),
+    ],
+    [language === 'bn' ? 'দীর্ঘতম ধারা' : 'Longest streak', digits(stats.streak.longest, language)],
     ['XP', String(stats.xp)],
   ];
 
@@ -60,9 +64,11 @@ export function Profile() {
           />
         </div>
 
-        <p className="mt-3 text-2xl font-bold text-gold">{coverage.percent}%</p>
+        <p className="mt-3 text-2xl font-bold text-gold">
+          {digits(coverage.percent, language)}%
+        </p>
         <p className="mt-1 text-[11px] text-muted">
-          {coverage.covered.toLocaleString()} / {TOTAL_QURAN_SEGMENTS.toLocaleString()}{' '}
+          {digits(coverage.covered, language)} / {digits(TOTAL_QURAN_SEGMENTS, language)}{' '}
           {language === 'bn' ? 'শব্দাংশ' : 'word parts'}
         </p>
 

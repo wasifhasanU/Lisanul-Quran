@@ -1,4 +1,5 @@
 import { motion } from 'motion/react';
+import { copy, digits } from '../copy.ts';
 import { planPath } from '../domain/path.ts';
 import { displayedStreak } from '../domain/streak.ts';
 import { goalProgress } from '../domain/xp.ts';
@@ -28,18 +29,18 @@ export function Home({ onStartLesson, onReview }: Props) {
       <header className="mb-6 flex items-center justify-between">
         <div>
           <p className="text-2xl font-bold">
-            {streak} <span className="text-base font-medium text-muted">🔥</span>
+            {digits(streak, language)} <span className="text-base font-medium text-muted">🔥</span>
           </p>
           <p className="text-xs text-muted">{language === 'bn' ? 'দিনের ধারা' : 'day streak'}</p>
           <p className="mt-2 text-sm font-semibold text-gold">
-            {stats.xp} <span className="text-xs font-medium text-muted">XP</span>
+            {digits(stats.xp, language)} <span className="text-xs font-medium text-muted">XP</span>
           </p>
         </div>
 
         <Ring
           progress={goalProgress(xpToday, settings.dailyGoalMinutes)}
           size={76}
-          label={`${Math.round(goalProgress(xpToday, settings.dailyGoalMinutes) * 100)}%`}
+          label={`${digits(Math.round(goalProgress(xpToday, settings.dailyGoalMinutes) * 100), language)}%`}
           sublabel={language === 'bn' ? 'আজকের লক্ষ্য' : 'daily goal'}
         />
       </header>
@@ -57,7 +58,7 @@ export function Home({ onStartLesson, onReview }: Props) {
               {language === 'bn' ? 'পুনরাবৃত্তি' : 'Review'}
             </span>
             <span className="text-xs text-muted">
-              {dueCount} {language === 'bn' ? 'টি শব্দ প্রস্তুত' : 'words ready'}
+              {digits(dueCount, language)} {language === 'bn' ? 'টি শব্দ প্রস্তুত' : 'words ready'}
             </span>
           </span>
           <span className="text-gold">→</span>
@@ -66,9 +67,8 @@ export function Home({ onStartLesson, onReview }: Props) {
 
       {units.length === 0 && (
         <div className="card px-5 py-10 text-center">
-          <p className="text-sm text-muted">
-            {language === 'bn' ? 'এখনও কোনো শব্দ প্রকাশিত হয়নি।' : 'No published words yet.'}
-          </p>
+          <p className="text-base font-semibold">{copy(language).noWordsTitle}</p>
+          <p className="mx-auto mt-2 max-w-xs text-sm text-muted">{copy(language).noWordsBody}</p>
         </div>
       )}
 
@@ -76,7 +76,7 @@ export function Home({ onStartLesson, onReview }: Props) {
         {units.map((unit) => (
           <section key={unit.unitNumber}>
             <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">
-              {language === 'bn' ? 'ইউনিট' : 'Unit'} {unit.unitNumber}
+              {language === 'bn' ? 'ইউনিট' : 'Unit'} {digits(unit.unitNumber, language)}
             </h2>
 
             <ol className="relative space-y-3 ps-7">
@@ -121,10 +121,12 @@ export function Home({ onStartLesson, onReview }: Props) {
                   >
                     <span>
                       <span className="block text-sm font-semibold">
-                        {language === 'bn' ? 'পাঠ' : 'Lesson'} {lesson.lessonNumber}
+                        {language === 'bn' ? 'পাঠ' : 'Lesson'}{' '}
+                        {digits(lesson.lessonNumber, language)}
                       </span>
                       <span className="text-xs text-muted">
-                        {lesson.words.length} {language === 'bn' ? 'টি শব্দ' : 'words'}
+                        {digits(lesson.words.length, language)}{' '}
+                        {language === 'bn' ? 'টি শব্দ' : 'words'}
                       </span>
                     </span>
                     <span className="text-xs text-muted">

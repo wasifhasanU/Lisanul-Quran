@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { motion, useMotionValue, useTransform } from 'motion/react';
 import type { FlashcardStep } from '../../domain/lesson.ts';
 import type { Language } from '../../data/types.ts';
-import { meaningIn } from '../../data/types.ts';
+import { meaningIn, transliterationFor } from '../../data/types.ts';
 import { Button } from '../../ui/Button.tsx';
 
 interface Props {
@@ -29,7 +29,7 @@ export function Flashcard({ step, language, showTransliteration, onAnswer }: Pro
   const againOpacity = useTransform(x, [-120, -20], [1, 0]);
 
   const meaning = meaningIn(step.word, language);
-  const translit = step.word.translit_en;
+  const translit = transliterationFor(step.word, language);
 
   return (
     <div>
@@ -66,7 +66,9 @@ export function Flashcard({ step, language, showTransliteration, onAnswer }: Pro
         </p>
 
         {showTransliteration && translit && (
-          <p className="mt-3 text-sm italic text-muted">{translit}</p>
+          <p className="mt-3 text-sm italic text-muted" data-testid="transliteration">
+            {translit}
+          </p>
         )}
 
         {revealed ? (

@@ -92,6 +92,28 @@ export interface WordExample {
   updated_at: Timestamp;
 }
 
+/**
+ * A surah's name, so an example can be cited as "Al-Ikhlas 112:2".
+ *
+ * `name_bn` is nullable because no source names the surahs in Bengali: it is
+ * imported empty for an expert to write in the portal, and until one does the
+ * app shows `name_simple` to a Bangla learner. Nothing here is transliterated
+ * by hand (CLAUDE.md rule 1).
+ */
+export interface Surah {
+  number: number;
+  /** Arabic script, as the source gives it. */
+  name_arabic: string;
+  /** Latin spelling with diacritics, e.g. "Al-'Ikhlāş". */
+  name_latin: string;
+  /** Plainer Latin spelling, e.g. "Al-Ikhlas". */
+  name_simple: string;
+  name_bn: string | null;
+  sources: WordSources;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
 export interface ReviewComment {
   id: Uuid;
   word_id: Uuid;

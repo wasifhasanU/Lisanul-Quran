@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { IMPORT_VERSION, readDbConfig, UNIT_SIZE } from './config.ts';
+import { stamp } from './sources.ts';
 import type { Dataset, SeedWord, WordSet } from './build.ts';
 
 /**
@@ -17,6 +18,8 @@ import type { Dataset, SeedWord, WordSet } from './build.ts';
 
 export interface ImportResult {
   levelIds: Map<WordSet, string>;
+  /** How many of the 114 surah names were written. */
+  surahsWritten: number;
   unitsCreated: number;
   inserted: number;
   updated: number;
@@ -89,6 +92,34 @@ async function upsertLevels(db: SupabaseClient): Promise<Map<WordSet, string>> {
   return ids;
 }
 
+/**
+ * Writes the surah names.
+ *
+ * `name_bn` is never sent. The import has no Bangla name to write — no source
+ * has one — and sending null would wipe whatever an expert had typed in the
+ * portal on an earlier day. Leaving the column out of the row means a re-run
+ * updates the Latin and Arabic names and leaves the expert's work alone.
+ */
+async function upsertSurahs(db: SupabaseClient, dataset: Dataset): Promise<number> {
+  if (dataset.surahs.length === 0) return 0;
+
+  const rows = dataset.surahs.map((surah) => ({
+    number: surah.number,
+    name_arabic: surah.name_arabic,
+    name_latin: surah.name_latin,
+    name_simple: surah.name_simple,
+    sources: {
+      name_arabic: `${stamp('qulSurahNames')} — surah ${surah.number}`,
+      name_latin: `${stamp('qulSurahNames')} — surah ${surah.number}`,
+      name_bn: 'No source names the surahs in Bangla. An expert writes this in the portal.',
+    },
+  }));
+
+  const { error } = await db.from('surahs').upsert(rows, { onConflict: 'number' });
+  if (error) throw new Error(`surahs: ${error.message}`);
+  return rows.length;
+}
+
 async function upsertUnits(
   db: SupabaseClient,
   levelId: string,
@@ -138,6 +169,7 @@ export async function importDataset(dataset: Dataset): Promise<ImportResult> {
   const db = client();
 
   const levelIds = await upsertLevels(db);
+  const surahsWritten = await upsertSurahs(db, dataset);
 
   // Units are numbered within their own level, so each set gets its own map.
   const units = new Map<string, string>();
@@ -217,6 +249,7 @@ export async function importDataset(dataset: Dataset): Promise<ImportResult> {
 
   return {
     levelIds,
+    surahsWritten,
     unitsCreated: unitCount,
     inserted,
     updated,

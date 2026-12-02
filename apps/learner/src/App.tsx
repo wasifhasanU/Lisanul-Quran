@@ -10,6 +10,7 @@ import { Credits } from './components/Credits.tsx';
 import { Home } from './screens/Home.tsx';
 import { Lesson } from './screens/Lesson.tsx';
 import { LessonComplete } from './screens/LessonComplete.tsx';
+import { copy } from './copy.ts';
 import { Onboarding } from './screens/Onboarding.tsx';
 import { Profile } from './screens/Profile.tsx';
 import { Settings } from './screens/Settings.tsx';
@@ -131,7 +132,7 @@ function Shell() {
               onClick={() => setRoute({ name: 'settings' })}
               className="mx-auto block w-full max-w-md px-4 pt-4 text-start text-sm text-muted"
             >
-              ← {language === 'bn' ? 'ফিরে যান' : 'Back'}
+              ← {copy(language).back}
             </button>
             <Credits />
           </div>

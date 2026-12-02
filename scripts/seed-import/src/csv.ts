@@ -47,6 +47,7 @@ const COLUMNS: Array<[string, (w: SeedWord) => string]> = [
   ['source_quran_count', (w) => w.sources.quran_count ?? ''],
   ['source_meaning_bn', (w) => w.sources.meaning_bn ?? ''],
   ['source_meaning_en', (w) => w.sources.meaning_en ?? ''],
+  ['source_translit_en', (w) => w.sources.translit_en ?? ''],
   ['source_example', (w) => w.sources.example ?? ''],
   ['import_key', (w) => w.import_key],
 ];

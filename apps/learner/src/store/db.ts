@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
+import type { Surah } from '@lisanul/shared';
 import type { LearnerWord } from '../data/types.ts';
 import { newSrsState, type SrsState } from '../domain/srs.ts';
 import { newStreakState, type StreakState } from '../domain/streak.ts';
@@ -50,6 +51,12 @@ export interface CachedWord {
   cachedAt: string;
 }
 
+export interface CachedSurah {
+  number: number;
+  surah: Surah;
+  cachedAt: string;
+}
+
 export interface Meta {
   id: 'meta';
   lastSyncedAt: string | null;
@@ -60,6 +67,7 @@ const db = new Dexie('lisanul-quran') as Dexie & {
   progress: EntityTable<WordProgress, 'wordId'>;
   stats: EntityTable<Stats, 'id'>;
   words: EntityTable<CachedWord, 'id'>;
+  surahs: EntityTable<CachedSurah, 'number'>;
   meta: EntityTable<Meta, 'id'>;
 };
 
@@ -69,6 +77,12 @@ db.version(1).stores({
   stats: 'id',
   words: 'id',
   meta: 'id',
+});
+
+// Surah names arrived later. Dexie keeps the earlier stores and the data in
+// them; only the new table is added, so nobody loses their progress.
+db.version(2).stores({
+  surahs: 'number',
 });
 
 export { db };
@@ -131,6 +145,16 @@ export async function getCachedWords(): Promise<LearnerWord[]> {
   return rows.map((row) => row.word);
 }
 
+export async function cacheSurahs(surahs: readonly Surah[]): Promise<void> {
+  const cachedAt = new Date().toISOString();
+  await db.surahs.bulkPut(surahs.map((surah) => ({ number: surah.number, surah, cachedAt })));
+}
+
+export async function getCachedSurahs(): Promise<Surah[]> {
+  const rows = await db.surahs.toArray();
+  return rows.map((row) => row.surah);
+}
+
 export async function getLastSyncedAt(): Promise<string | null> {
   return (await db.meta.get('meta'))?.lastSyncedAt ?? null;
 }
@@ -142,6 +166,7 @@ export async function clearAll(): Promise<void> {
     db.progress.clear(),
     db.stats.clear(),
     db.words.clear(),
+    db.surahs.clear(),
     db.meta.clear(),
   ]);
 }

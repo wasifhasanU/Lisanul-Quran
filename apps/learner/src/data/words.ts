@@ -1,6 +1,12 @@
-import { LEARNER_VISIBLE_STATUS } from '@lisanul/shared';
+import { LEARNER_VISIBLE_STATUS, type Surah } from '@lisanul/shared';
 import { supabase } from '../supabase.ts';
-import { cacheWords, getCachedWords, getLastSyncedAt } from '../store/db.ts';
+import {
+  cacheSurahs,
+  cacheWords,
+  getCachedSurahs,
+  getCachedWords,
+  getLastSyncedAt,
+} from '../store/db.ts';
 import type { LearnerWord } from './types.ts';
 
 /**
@@ -83,6 +89,29 @@ export async function loadPublishedWords(): Promise<LoadResult> {
       lastSyncedAt: await getLastSyncedAt(),
       offlineReason: error instanceof Error ? error.message : String(error),
     };
+  }
+}
+
+/**
+ * The surah names, cached like the words.
+ *
+ * They are reference data, not lesson content, so there is no published filter
+ * here — but they are cached for the same reason the words are: a card that
+ * cites "Al-Ikhlas 112:2" must still say so on a plane (CLAUDE.md rule 5).
+ * If nothing can be loaded, the card falls back to the number alone.
+ */
+export async function loadSurahs(): Promise<Surah[]> {
+  try {
+    const { data, error } = await withTimeout(
+      supabase.from('surahs').select('*').order('number', { ascending: true }),
+    );
+    if (error) throw new Error(error.message);
+
+    const surahs = (data ?? []) as Surah[];
+    if (surahs.length > 0) await cacheSurahs(surahs);
+    return surahs;
+  } catch {
+    return getCachedSurahs();
   }
 }
 

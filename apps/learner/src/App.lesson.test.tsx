@@ -19,6 +19,7 @@ vi.mock('./data/words.ts', () => ({
     source: 'network' as const,
     lastSyncedAt: new Date().toISOString(),
   }),
+  loadSurahs: async () => [],
 }));
 
 const { App } = await import('./App.tsx');
@@ -42,19 +43,28 @@ describe('completing a lesson', () => {
     render(<App />);
 
     // --- Onboarding: language, then daily goal -----------------------------
-    // The headings are bilingual in one node, so match on a fragment.
-    await screen.findByText(/Choose your language/, {}, { timeout: 10_000 });
-    const englishOption = screen.getAllByText('English')[0]!.closest('button');
-    await user.click(englishOption!);
-    await user.click(screen.getByRole('button', { name: /Next/ }));
+    // Bangla is selected to begin with, so the screen opens in Bangla and
+    // switches as soon as English is chosen.
+    await user.click(await screen.findByTestId('choose-language-en', {}, { timeout: 10_000 }));
+    await screen.findByText('Choose your language');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
 
-    await screen.findByText(/How long each day/);
-    await user.click(screen.getByText(/^5 /).closest('button')!);
+    await screen.findByText(/How much time would you like to give the Quran/);
+    await user.click(screen.getByTestId('choose-goal-5'));
+    await user.click(screen.getByRole('button', { name: "Let's begin" }));
 
     // --- Home: the first lesson is the current one -------------------------
     const firstLesson = await screen.findByTestId('lesson-unit-1-lesson-1');
     expect(firstLesson.dataset.state).toBe('current');
     await user.click(firstLesson);
+
+    // --- Re-read a word card before answering anything ---------------------
+    // Forward to the second card, back to the first, and the lesson carries on
+    // from there. The word must not be counted as new twice.
+    await user.click(await screen.findByTestId('intro-continue'));
+    await user.click(await screen.findByTestId('intro-back'));
+    await waitFor(() => expect(screen.queryByTestId('intro-back')).toBeNull());
+    expect(screen.getByTestId('intro-progress').textContent).toBe('Word 1 of 5');
 
     // --- Answer every step until the lesson ends ---------------------------
     let guard = 0;
@@ -66,6 +76,8 @@ describe('completing a lesson', () => {
     // --- Completion screen -------------------------------------------------
     await screen.findByText('Lesson complete', {}, { timeout: 10_000 });
     expect(screen.getByText(/\+\d+ XP/)).toBeTruthy();
+    // Five words were introduced, and the one that was re-read counts once.
+    expect(screen.getByText('New').previousElementSibling?.textContent).toBe('5');
     // Finishing a lesson starts the streak.
     expect(screen.getByText(/1 🔥/)).toBeTruthy();
 

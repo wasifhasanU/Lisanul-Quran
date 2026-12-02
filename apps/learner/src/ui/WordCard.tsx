@@ -1,13 +1,18 @@
 import { Fragment } from 'react';
 import { motion } from 'motion/react';
+import type { Surah } from '@lisanul/shared';
+import { citeAyah } from '../domain/citation.ts';
+import { digits } from '../copy.ts';
 import type { LearnerWord, Language } from '../data/types.ts';
-import { meaningIn, translitIn } from '../data/types.ts';
+import { meaningIn, transliterationFor } from '../data/types.ts';
 import { AudioButton } from './AudioButton.tsx';
 
 interface Props {
   word: LearnerWord;
   language: Language;
   showTransliteration: boolean;
+  /** Surah names by number. Without one the example cites its number alone. */
+  surahs?: Map<number, Surah>;
   /** Highlights the word inside its example ayah. */
   highlightInExample?: boolean;
   compact?: boolean;
@@ -24,11 +29,12 @@ export function WordCard({
   word,
   language,
   showTransliteration,
+  surahs,
   highlightInExample = true,
   compact = false,
 }: Props) {
   const meaning = meaningIn(word, language);
-  const translit = translitIn(word, language) ?? word.translit_en;
+  const translit = transliterationFor(word, language);
   const example = word.examples[0];
 
   return (
@@ -42,7 +48,9 @@ export function WordCard({
       </p>
 
       {showTransliteration && translit && (
-        <p className="mt-2 text-sm italic text-muted">{translit}</p>
+        <p className="mt-2 text-sm italic text-muted" data-testid="transliteration">
+          {translit}
+        </p>
       )}
 
       {meaning ? (
@@ -56,15 +64,26 @@ export function WordCard({
       )}
 
       <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-[11px] text-muted">
-        <span className="rounded-full bg-green-soft px-2.5 py-1 font-medium">{word.word_type}</span>
+        <span className="inline-flex min-h-[1.75rem] items-center rounded-full bg-green-soft px-2.5 font-medium">
+          {word.word_type}
+        </span>
         {word.root && (
-          <span lang="ar" dir="rtl" className="rounded-full bg-gold-soft px-2.5 py-1 font-quran">
-            {word.root}
+          // The root is Arabic in a chip of Latin text. At the chip's own size
+          // the harakat and the gaps between the radicals are unreadable, so it
+          // is set larger than its label and told what it is.
+          <span
+            className="inline-flex min-h-[1.75rem] items-center gap-1.5 rounded-full bg-gold-soft px-2.5"
+            data-testid="root-chip"
+          >
+            <span className="font-medium">{language === 'bn' ? 'মূল' : 'Root'}</span>
+            <span lang="ar" dir="rtl" className="font-quran text-base leading-none">
+              {word.root}
+            </span>
           </span>
         )}
         {word.quran_count !== null && (
-          <span className="rounded-full bg-line/60 px-2.5 py-1">
-            {word.quran_count}× {language === 'bn' ? 'কুরআনে' : 'in the Quran'}
+          <span className="inline-flex min-h-[1.75rem] items-center rounded-full bg-line/60 px-2.5">
+            {digits(word.quran_count ?? 0, language)}× {language === 'bn' ? 'কুরআনে' : 'in the Quran'}
           </span>
         )}
       </div>
@@ -79,14 +98,14 @@ export function WordCard({
             text={example.arabic_text}
             highlightIndex={highlightInExample ? (example.word_position ?? 0) - 1 : -1}
           />
-          <p className="mt-2 text-[11px] text-muted">
-            {language === 'bn' ? 'সূরা' : 'Surah'} {example.surah}:{example.ayah}
-          </p>
           {(language === 'bn' ? example.translation_bn : example.translation_en) && (
-            <p lang={language} className="mt-2 text-sm text-muted">
+            <p lang={language} className="mt-3 text-sm leading-relaxed text-ink/80">
               {language === 'bn' ? example.translation_bn : example.translation_en}
             </p>
           )}
+          <p className="mt-2 text-[11px] text-muted" data-testid="ayah-citation">
+            {citeAyah(surahs?.get(example.surah), example.surah, example.ayah, language)}
+          </p>
         </div>
       )}
     </article>

@@ -1,27 +1,43 @@
 import { motion } from 'motion/react';
 import type { ChooseArabicStep, ChooseMeaningStep } from '../../domain/lesson.ts';
 import type { Language } from '../../data/types.ts';
+import { transliterationFor } from '../../data/types.ts';
 
 type Answered = { value: string; correct: boolean } | null;
 
 interface MeaningProps {
   step: ChooseMeaningStep;
   language: Language;
+  showTransliteration: boolean;
   answered: Answered;
   onAnswer: (value: string) => void;
 }
 
 /** Arabic prompt, four meanings. */
-export function ChooseMeaning({ step, language, answered, onAnswer }: MeaningProps) {
+export function ChooseMeaning({
+  step,
+  language,
+  showTransliteration,
+  answered,
+  onAnswer,
+}: MeaningProps) {
+  const translit = transliterationFor(step.word, language);
+
   return (
     <div>
       <p className="mb-2 text-center text-xs font-medium uppercase tracking-wide text-muted">
         {language === 'bn' ? 'অর্থ বেছে নিন' : 'Choose the meaning'}
       </p>
 
-      <p lang="ar" dir="rtl" className="mb-8 text-center font-quran text-6xl leading-[1.8]">
+      <p lang="ar" dir="rtl" className="text-center font-quran text-6xl leading-[1.8]">
         {step.word.arabic}
       </p>
+      {showTransliteration && translit && (
+        <p className="mt-2 text-center text-sm italic text-muted" data-testid="transliteration">
+          {translit}
+        </p>
+      )}
+      <div className="mb-8" />
 
       <div className="space-y-3">
         {step.options.map((option) => (

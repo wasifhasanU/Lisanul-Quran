@@ -21,6 +21,18 @@ export function translitIn(word: LearnerWord, language: Language): string | null
   return value && value.trim().length > 0 ? value : null;
 }
 
+/**
+ * How the word sounds, for a learner who cannot read the script yet.
+ *
+ * No source transliterates into Bangla, so `translit_bn` is always empty for
+ * now and a Bangla learner sees the English transliteration — a real one from
+ * a source, rather than something written here (CLAUDE.md rule 1). The day an
+ * expert fills `translit_bn`, this picks it up with no further change.
+ */
+export function transliterationFor(word: LearnerWord, language: Language): string | null {
+  return translitIn(word, language) ?? translitIn(word, 'en');
+}
+
 export function hasAudio(word: LearnerWord): boolean {
   return Boolean(word.audio_normal_path);
 }

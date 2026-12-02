@@ -307,6 +307,34 @@ export function wordsInStep(step: LessonStep): LearnerWord[] {
   }
 }
 
+/**
+ * Where an intro card sits among the lesson's new words, as "2 of 5".
+ *
+ * Counted over the intro steps alone, so the exercises that follow do not
+ * inflate the total. Returns null for any step that is not an intro card.
+ */
+export function introProgress(
+  steps: readonly LessonStep[],
+  index: number,
+): { position: number; total: number } | null {
+  if (steps[index]?.kind !== 'intro') return null;
+  const intros = steps.filter((step) => step.kind === 'intro');
+  const position = steps.slice(0, index + 1).filter((step) => step.kind === 'intro').length;
+  return { position, total: intros.length };
+}
+
+/**
+ * Whether the learner may step back to the word card before this one.
+ *
+ * Only between intro cards. Once the exercises begin there is no going back,
+ * because the previous step would show an answer that has already been given —
+ * and the first card has nothing behind it.
+ */
+export function canReturnToPreviousWord(steps: readonly LessonStep[], index: number): boolean {
+  if (index <= 0) return false;
+  return steps[index]?.kind === 'intro' && steps[index - 1]?.kind === 'intro';
+}
+
 /** Steps that are actually graded — intro cards are not. */
 export function isGraded(step: LessonStep): boolean {
   return step.kind !== 'intro';
