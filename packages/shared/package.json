@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./arabic": "./src/arabic.ts",
+    "./course": "./src/course.ts",
     "./styles/fonts.css": "./src/styles/fonts.css"
   },
   "scripts": {

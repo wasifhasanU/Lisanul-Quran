@@ -33,9 +33,17 @@ describe('withoutCaseEnding', () => {
     expect(withoutCaseEnding('أَنَّ')).toBe('أَنَّ');
   });
 
-  it('never drops a letter, only marks', () => {
+  it('drops the alef an accusative ending is written on', () => {
+    // كِتَابًا is كِتَاب with an ending; the alef is there to carry the
+    // fathatan. It is the one letter this ever removes, and only there.
+    expect(withoutCaseEnding('كِتَابًا')).toBe('كِتَاب');
+  });
+
+  it('never drops any other letter', () => {
     expect(withoutCaseEnding(WROTE)).toBe('كَتَب');
-    expect(withoutCaseEnding('كِتَابًا')).toBe('كِتَابًا'); // ends in a letter, alef
+    expect(withoutCaseEnding(BOOK)).toBe(BOOK);
+    // A plain alef with no fathatan before it belongs to the word.
+    expect(withoutCaseEnding('دَعَا')).toBe('دَعَا');
   });
 });
 
@@ -47,6 +55,22 @@ describe('formMatch', () => {
   it('calls a different final vowel a case ending', () => {
     expect(formMatch(BOOK, BOOK_NOMINATIVE)).toBe('case-ending');
     expect(formMatch(BOOK_NOMINATIVE, BOOK_GENITIVE)).toBe('case-ending');
+  });
+
+  it('calls the accusative alef a case ending too', () => {
+    expect(formMatch(BOOK, 'كِتَابًا')).toBe('case-ending');
+  });
+
+  it('ignores the marks that say how a word is recited', () => {
+    // The small high meem of iqlab and the small zero over a silent letter
+    // belong to the recitation, not to the spelling a dictionary gives.
+    expect(formMatch('ذَنب', 'ذَنۢبٍ')).toBe('case-ending');
+    expect(formMatch('أُولَٰٓئِك', 'أُو۟لَٰٓئِكَ')).toBe('case-ending');
+    expect(formMatch('أَنَاۢ', 'أَنَا۠')).toBe('case-ending');
+  });
+
+  it('still keeps a superscript alef, which stands in for a letter', () => {
+    expect(formMatch('إِبْرَاهِيم', 'إِبْرَٰهِيمَ')).toBe('closest');
   });
 
   it('calls anything else closest, article included', () => {

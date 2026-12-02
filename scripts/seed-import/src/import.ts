@@ -1,7 +1,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { sectionsFor } from '@lisanul/shared/course';
 import { IMPORT_VERSION, readDbConfig, UNIT_SIZE } from './config.ts';
 import { stamp } from './sources.ts';
-import type { Dataset, SeedWord, WordSet } from './build.ts';
+import type { Dataset, SeedWord } from './build.ts';
 
 /**
  * Writes the dataset to Supabase.
@@ -17,10 +18,13 @@ import type { Dataset, SeedWord, WordSet } from './build.ts';
  */
 
 export interface ImportResult {
-  levelIds: Map<WordSet, string>;
+  /** The database id of every level this import wrote, by section key. */
+  levelIds: Map<string, string>;
   /** How many of the 114 surah names were written. */
   surahsWritten: number;
   unitsCreated: number;
+  /** Units left behind by an earlier structure, now holding nothing. */
+  unitsRemoved: number;
   inserted: number;
   updated: number;
   examplesWritten: number;
@@ -120,43 +124,68 @@ function client(): SupabaseClient {
  * already teaches, waiting on a merge decision. Their numbers are
  * non-positive so they sort behind the teaching levels and leave 1, 2, 3 free.
  */
-const LEVELS = {
-  'level-1': {
-    number: 1,
-    name_bn: 'স্তর ১',
-    name_en: 'Level 1',
-    kind: 'core' as const,
-    sort_order: 1,
-  },
-  'building-blocks': {
+/**
+ * The levels the database holds.
+ *
+ * The taught ones come from the shared course plan — Level 1, Level 2, then
+ * the groups — so the portal's structure is the course's structure. The two
+ * unpublished sets sit outside the course with non-positive numbers, behind
+ * everything a learner will ever see.
+ */
+interface LevelRow {
+  key: string;
+  number: number;
+  name_bn: string;
+  name_en: string;
+  kind: 'foundation' | 'core' | 'group';
+  sort_order: number;
+}
+
+const OUTSIDE_THE_COURSE: LevelRow[] = [
+  {
+    key: 'building-blocks',
     number: 0,
     name_bn: 'শব্দের অংশ',
     name_en: 'Building blocks',
-    kind: 'foundation' as const,
+    kind: 'foundation',
     sort_order: 0,
   },
-  'variant-forms': {
+  {
+    key: 'variant-forms',
     number: -1,
     name_bn: 'একই শব্দের ভিন্ন রূপ',
     name_en: 'Variant forms',
-    kind: 'group' as const,
+    kind: 'group',
     sort_order: -1,
   },
-};
+];
 
-async function upsertLevels(db: SupabaseClient): Promise<Map<WordSet, string>> {
-  const ids = new Map<WordSet, string>();
+/** Every level this import writes, in the order they are taught. */
+function levelRows(dataset: Dataset): LevelRow[] {
+  const used = new Set(dataset.words.map((word) => word.section));
+  const fromPlan: LevelRow[] = sectionsFor(dataset.words.filter((w) => w.set === 'level-1').length)
+    .filter((section) => used.has(section.key))
+    .map((section) => ({
+      key: section.key,
+      number: section.number,
+      name_bn: section.name_bn,
+      name_en: section.name_en,
+      kind: section.kind === 'level' ? ('core' as const) : ('group' as const),
+      sort_order: section.number,
+    }));
 
-  for (const [set, level] of Object.entries(LEVELS) as Array<
-    [WordSet, (typeof LEVELS)['level-1']]
-  >) {
-    const { data, error } = await db
-      .from('levels')
-      .upsert(level, { onConflict: 'number' })
-      .select('id')
-      .single();
-    if (error || !data) throw new Error(`levels (${set}): ${error?.message}`);
-    ids.set(set, data.id as string);
+  return [...fromPlan, ...OUTSIDE_THE_COURSE.filter((level) => used.has(level.key))];
+}
+
+async function upsertLevels(db: SupabaseClient, dataset: Dataset): Promise<Map<string, string>> {
+  const ids = new Map<string, string>();
+
+  for (const { key, ...level } of levelRows(dataset)) {
+    const { data, error } = await withRetry(`level ${key}`, () =>
+      db.from('levels').upsert(level, { onConflict: 'number' }).select('id').single(),
+    );
+    if (error || !data) throw new Error(`levels (${key}): ${error?.message}`);
+    ids.set(key, data.id as string);
   }
 
   return ids;
@@ -185,7 +214,9 @@ async function upsertSurahs(db: SupabaseClient, dataset: Dataset): Promise<numbe
     },
   }));
 
-  const { error } = await db.from('surahs').upsert(rows, { onConflict: 'number' });
+  const { error } = await withRetry('surah names', () =>
+    db.from('surahs').upsert(rows, { onConflict: 'number' }),
+  );
   if (error) throw new Error(`surahs: ${error.message}`);
   return rows.length;
 }
@@ -205,10 +236,9 @@ async function upsertUnits(
     sort_order: number,
   }));
 
-  const { data, error } = await db
-    .from('units')
-    .upsert(rows, { onConflict: 'level_id,number' })
-    .select('id, number');
+  const { data, error } = await withRetry('units', () =>
+    db.from('units').upsert(rows, { onConflict: 'level_id,number' }).select('id, number'),
+  );
 
   if (error || !data) throw new Error(`units: ${error?.message}`);
   return new Map(data.map((u) => [u.number as number, u.id as string]));
@@ -245,19 +275,19 @@ function wordRow(word: SeedWord, unitId: string) {
 export async function importDataset(dataset: Dataset): Promise<ImportResult> {
   const db = client();
 
-  const levelIds = await upsertLevels(db);
+  const levelIds = await upsertLevels(db, dataset);
   const surahsWritten = await upsertSurahs(db, dataset);
 
   // Units are numbered within their own level, so each set gets its own map.
   const units = new Map<string, string>();
   let unitCount = 0;
 
-  for (const [set, levelId] of levelIds) {
+  for (const [section, levelId] of levelIds) {
     const numbers = [
-      ...new Set(dataset.words.filter((w) => w.set === set).map((w) => w.unit_number)),
+      ...new Set(dataset.words.filter((w) => w.section === section).map((w) => w.unit_number)),
     ].sort((a, b) => a - b);
     const created = await upsertUnits(db, levelId, numbers);
-    for (const [number, id] of created) units.set(`${set}:${number}`, id);
+    for (const [number, id] of created) units.set(`${section}:${number}`, id);
     unitCount += created.size;
   }
 
@@ -284,7 +314,7 @@ export async function importDataset(dataset: Dataset): Promise<ImportResult> {
   for (const word of dataset.words) {
     if (done > 0 && done % 100 === 0) console.log(`  ${done} of ${dataset.words.length} words…`);
     done += 1;
-    const unitId = units.get(`${word.set}:${word.unit_number}`);
+    const unitId = units.get(`${word.section}:${word.unit_number}`);
     if (!unitId) throw new Error(`no unit for word ${word.import_key}`);
     const row = wordRow(word, unitId);
     const existingId = existing.get(word.import_key);
@@ -340,11 +370,13 @@ export async function importDataset(dataset: Dataset): Promise<ImportResult> {
   const examplesWritten = exampleRows.length;
 
   const retired = await retireStaleWords(db, new Set(keys));
+  const unitsRemoved = await removeEmptyUnits(db, [...levelIds.values()], new Set(units.values()));
 
   return {
     levelIds,
     surahsWritten,
     unitsCreated: unitCount,
+    unitsRemoved,
     inserted,
     updated,
     examplesWritten,
@@ -353,6 +385,45 @@ export async function importDataset(dataset: Dataset): Promise<ImportResult> {
 }
 
 export { UNIT_SIZE };
+
+/**
+ * Clears away units that an earlier shape of the course left behind.
+ *
+ * Level 1 once held all five hundred words in fifty units; it now holds a
+ * hundred in ten, and the other forty would sit in the portal as empty
+ * shelves. Only a unit with no word in it at all is removed, so a unit an
+ * expert has filled by hand survives whatever the import does.
+ */
+async function removeEmptyUnits(
+  db: SupabaseClient,
+  levelIds: readonly string[],
+  keep: ReadonlySet<string>,
+): Promise<number> {
+  const { data, error } = await withRetry('listing units', () =>
+    db.from('units').select('id').in('level_id', levelIds),
+  );
+  if (error) throw new Error(`listing units: ${error.message}`);
+
+  const candidates = (data ?? []).map((unit) => unit.id as string).filter((id) => !keep.has(id));
+  if (candidates.length === 0) return 0;
+
+  const { data: occupied, error: wordsError } = await withRetry('checking units', () =>
+    db.from('words').select('unit_id').in('unit_id', candidates),
+  );
+  if (wordsError) throw new Error(`checking units: ${wordsError.message}`);
+
+  const inUse = new Set((occupied ?? []).map((row) => row.unit_id as string));
+  const empty = candidates.filter((id) => !inUse.has(id));
+  if (empty.length === 0) return 0;
+
+  for (const batch of inBatches(empty, BATCH_SIZE)) {
+    const { error: deleteError } = await withRetry('removing empty units', () =>
+      db.from('units').delete().in('id', batch),
+    );
+    if (deleteError) throw new Error(`removing empty units: ${deleteError.message}`);
+  }
+  return empty.length;
+}
 
 /**
  * Unpublishes words from an earlier run of this import that the current

@@ -19,7 +19,7 @@ export function Home({ onStartLesson, onReview }: Props) {
   const now = new Date();
   const language = settings.language;
 
-  const units = planPath(words, stats.lessonsCompleted, language);
+  const sections = planPath(words, stats.lessonsCompleted, language);
   const dueCount = [...progress.values()].filter((p) => isDue(p.srs, now)).length;
   const streak = displayedStreak(stats.streak, now);
   const xpToday = stats.xpByDate[new Date().toISOString().slice(0, 10)] ?? 0;
@@ -65,77 +65,89 @@ export function Home({ onStartLesson, onReview }: Props) {
         </motion.button>
       )}
 
-      {units.length === 0 && (
+      {sections.length === 0 && (
         <div className="card px-5 py-10 text-center">
           <p className="text-base font-semibold">{copy(language).noWordsTitle}</p>
           <p className="mx-auto mt-2 max-w-xs text-sm text-muted">{copy(language).noWordsBody}</p>
         </div>
       )}
 
-      <div className="space-y-8">
-        {units.map((unit) => (
-          <section key={unit.unitNumber}>
-            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">
-              {language === 'bn' ? 'ইউনিট' : 'Unit'} {digits(unit.unitNumber, language)}
+      <div className="space-y-10">
+        {sections.map((section) => (
+          <section key={section.key} data-testid={`section-${section.key}`}>
+            <h2 className="mb-4 text-sm font-bold" data-testid={`section-name-${section.key}`}>
+              {section.name}
             </h2>
 
-            <ol className="relative space-y-3 ps-7">
-              <span className="absolute inset-y-2 start-3 w-0.5 rounded bg-line" aria-hidden />
-              {unit.lessons.map((lesson) => (
-                <li key={lesson.lessonId} className="relative">
-                  <span
-                    className={`absolute -start-[1.1rem] top-1/2 h-3 w-3 -translate-y-1/2 rounded-full border-2 ${
-                      lesson.state === 'done'
-                        ? 'border-green bg-green'
-                        : lesson.state === 'current'
-                          ? 'border-gold bg-gold'
-                          : 'border-line bg-surface'
-                    }`}
-                    aria-hidden
-                  />
-                  <motion.button
-                    whileTap={lesson.state === 'locked' ? undefined : { scale: 0.98 }}
-                    animate={
-                      lesson.state === 'current'
-                        ? {
-                            boxShadow: [
-                              '0 0 0 0 rgba(180,135,58,0)',
-                              '0 0 0 8px rgba(180,135,58,0.14)',
-                              '0 0 0 0 rgba(180,135,58,0)',
-                            ],
-                          }
-                        : {}
-                    }
-                    transition={
-                      lesson.state === 'current'
-                        ? { duration: 2.4, repeat: Infinity, ease: 'easeInOut' }
-                        : undefined
-                    }
-                    disabled={lesson.state === 'locked'}
-                    onClick={() => onStartLesson(lesson.lessonId, lesson.words)}
-                    className={`card flex w-full items-center justify-between px-4 py-3.5 text-left ${
-                      lesson.state === 'locked' ? 'opacity-45' : ''
-                    } ${lesson.state === 'current' ? 'ring-2 ring-gold' : ''}`}
-                    data-testid={`lesson-${lesson.lessonId}`}
-                    data-state={lesson.state}
-                  >
-                    <span>
-                      <span className="block text-sm font-semibold">
-                        {language === 'bn' ? 'পাঠ' : 'Lesson'}{' '}
-                        {digits(lesson.lessonNumber, language)}
-                      </span>
-                      <span className="text-xs text-muted">
-                        {digits(lesson.words.length, language)}{' '}
-                        {language === 'bn' ? 'টি শব্দ' : 'words'}
-                      </span>
-                    </span>
-                    <span className="text-xs text-muted">
-                      {lesson.state === 'done' ? '✓' : lesson.state === 'locked' ? '🔒' : '▶'}
-                    </span>
-                  </motion.button>
-                </li>
-              ))}
-            </ol>
+            {section.units.map((unit) => (
+              <div key={unit.unitNumber} className="mb-6 last:mb-0">
+                {/* A group is a single unit of its own, so naming it would
+                    only repeat the heading above. */}
+                {section.units.length > 1 && (
+                  <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">
+                    {language === 'bn' ? 'ইউনিট' : 'Unit'} {digits(unit.unitNumber, language)}
+                  </h3>
+                )}
+
+                <ol className="relative space-y-3 ps-7">
+                  <span className="absolute inset-y-2 start-3 w-0.5 rounded bg-line" aria-hidden />
+                  {unit.lessons.map((lesson) => (
+                    <li key={lesson.lessonId} className="relative">
+                      <span
+                        className={`absolute -start-[1.1rem] top-1/2 h-3 w-3 -translate-y-1/2 rounded-full border-2 ${
+                          lesson.state === 'done'
+                            ? 'border-green bg-green'
+                            : lesson.state === 'current'
+                              ? 'border-gold bg-gold'
+                              : 'border-line bg-surface'
+                        }`}
+                        aria-hidden
+                      />
+                      <motion.button
+                        whileTap={lesson.state === 'locked' ? undefined : { scale: 0.98 }}
+                        animate={
+                          lesson.state === 'current'
+                            ? {
+                                boxShadow: [
+                                  '0 0 0 0 rgba(180,135,58,0)',
+                                  '0 0 0 8px rgba(180,135,58,0.14)',
+                                  '0 0 0 0 rgba(180,135,58,0)',
+                                ],
+                              }
+                            : {}
+                        }
+                        transition={
+                          lesson.state === 'current'
+                            ? { duration: 2.4, repeat: Infinity, ease: 'easeInOut' }
+                            : undefined
+                        }
+                        disabled={lesson.state === 'locked'}
+                        onClick={() => onStartLesson(lesson.lessonId, lesson.words)}
+                        className={`card flex w-full items-center justify-between px-4 py-3.5 text-left ${
+                          lesson.state === 'locked' ? 'opacity-45' : ''
+                        } ${lesson.state === 'current' ? 'ring-2 ring-gold' : ''}`}
+                        data-testid={`lesson-${lesson.lessonId}`}
+                        data-state={lesson.state}
+                      >
+                        <span>
+                          <span className="block text-sm font-semibold">
+                            {language === 'bn' ? 'পাঠ' : 'Lesson'}{' '}
+                            {digits(lesson.lessonNumber, language)}
+                          </span>
+                          <span className="text-xs text-muted">
+                            {digits(lesson.words.length, language)}{' '}
+                            {language === 'bn' ? 'টি শব্দ' : 'words'}
+                          </span>
+                        </span>
+                        <span className="text-xs text-muted">
+                          {lesson.state === 'done' ? '✓' : lesson.state === 'locked' ? '🔒' : '▶'}
+                        </span>
+                      </motion.button>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ))}
           </section>
         ))}
       </div>

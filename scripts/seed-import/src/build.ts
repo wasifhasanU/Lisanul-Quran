@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import type { FormMatch } from '@lisanul/shared/arabic';
+import { sectionAt, sectionsFor, sectionStart } from '@lisanul/shared/course';
 import {
   buckwalterToArabic,
   hasHarakat,
@@ -80,7 +81,13 @@ export type WordSet = 'level-1' | 'building-blocks' | 'variant-forms';
 export interface SeedWord {
   import_key: string;
   set: WordSet;
-  /** Published for Level 1; building blocks stay draft until an expert writes them. */
+  /**
+   * The course section this word belongs to: a level or a group from the
+   * shared plan for taught words, and the set's own name for the two that
+   * arrive unpublished. It is the key the import makes a database level from.
+   */
+  section: string;
+  /** Published for the taught words; the rest stay draft until an expert writes them. */
   status: 'published' | 'draft';
   sort_order: number;
   unit_number: number;
@@ -119,6 +126,23 @@ export interface Dataset {
   /** The 114 surah names, so a card can cite "Al-Ikhlas 112:2". */
   surahs: SeedSurah[];
   notes: string[];
+}
+
+/** The levels and groups the taught words are divided into. */
+const SECTIONS = sectionsFor(WORD_COUNT);
+
+/**
+ * Which section and unit a word belongs to.
+ *
+ * Taught words follow the shared course plan — a hundred in Level 1, fifty in
+ * Level 2, then groups of twenty-five. The two unpublished sets are not part
+ * of the course, so they keep plain units of ten for the portal's sake.
+ */
+function placement(set: WordSet, index: number): { section: string; unit: number } {
+  if (set !== 'level-1') return { section: set, unit: Math.floor(index / UNIT_SIZE) + 1 };
+  const section = sectionAt(SECTIONS, index) ?? SECTIONS[SECTIONS.length - 1]!;
+  const start = sectionStart(SECTIONS, section.key);
+  return { section: section.key, unit: Math.floor((index - start) / section.unitSize) + 1 };
 }
 
 export function buildDataset(): Dataset {
@@ -229,12 +253,15 @@ export function buildDataset(): Dataset {
       );
     }
 
+    const where = placement(set, index);
+
     return {
       import_key: `${IMPORT_VERSION}:${entry.key}`,
       set,
+      section: where.section,
       status: set === 'level-1' ? 'published' : 'draft',
       sort_order: index + 1,
-      unit_number: Math.floor(index / UNIT_SIZE) + 1,
+      unit_number: where.unit,
       arabic,
       root,
       word_type: entry.wordType,
@@ -444,7 +471,19 @@ export function summarise(dataset: Dataset): string[] {
     words.filter((w) => !pick(w)).length;
 
   lines.push('');
-  lines.push(`Level 1 — ${level1.length} words, published:`);
+  lines.push('Course sections:');
+  for (const section of SECTIONS) {
+    const mine = level1.filter((w) => w.section === section.key);
+    if (mine.length === 0) continue;
+    const units = new Set(mine.map((w) => w.unit_number)).size;
+    lines.push(
+      `  ${section.name_en.padEnd(11)} ${section.name_bn.padEnd(12)} ` +
+        `${String(mine.length).padStart(3)} words in ${units} unit(s)`,
+    );
+  }
+
+  lines.push('');
+  lines.push(`Taught words — ${level1.length}, published:`);
   lines.push(`  meaning_bn empty:  ${empty(level1, (w) => w.meaning_bn)}`);
   lines.push(`  meaning_en empty:  ${empty(level1, (w) => w.meaning_en)}`);
   lines.push(`  root empty:        ${empty(level1, (w) => w.root)}`);
