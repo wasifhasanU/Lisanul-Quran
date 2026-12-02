@@ -48,9 +48,7 @@ export function WordBank() {
       {learned.length === 0 && (
         <div className="mt-10 text-center">
           <p className="text-base font-semibold">{copy(language).emptyBankTitle}</p>
-          <p className="mx-auto mt-2 max-w-xs text-sm text-muted">
-            {copy(language).emptyBankBody}
-          </p>
+          <p className="mx-auto mt-2 max-w-xs text-sm text-muted">{copy(language).emptyBankBody}</p>
         </div>
       )}
 

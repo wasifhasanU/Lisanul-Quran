@@ -64,9 +64,7 @@ export function Profile() {
           />
         </div>
 
-        <p className="mt-3 text-2xl font-bold text-gold">
-          {digits(coverage.percent, language)}%
-        </p>
+        <p className="mt-3 text-2xl font-bold text-gold">{digits(coverage.percent, language)}%</p>
         <p className="mt-1 text-[11px] text-muted">
           {digits(coverage.covered, language)} / {digits(TOTAL_QURAN_SEGMENTS, language)}{' '}
           {language === 'bn' ? 'শব্দাংশ' : 'word parts'}

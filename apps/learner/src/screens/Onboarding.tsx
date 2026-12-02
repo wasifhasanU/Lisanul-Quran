@@ -25,9 +25,7 @@ export function Onboarding() {
       <Screen center>
         <LanguageTitle selected={language} />
 
-        <p className="mt-10 text-center text-base font-semibold">
-          {copy(language).languagePrompt}
-        </p>
+        <p className="mt-10 text-center text-base font-semibold">{copy(language).languagePrompt}</p>
         <p className="mt-2 text-center text-xs text-muted">{copy(language).languageHint}</p>
 
         <div className="mt-6 space-y-3">

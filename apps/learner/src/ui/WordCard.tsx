@@ -83,7 +83,8 @@ export function WordCard({
         )}
         {word.quran_count !== null && (
           <span className="inline-flex min-h-[1.75rem] items-center rounded-full bg-line/60 px-2.5">
-            {digits(word.quran_count ?? 0, language)}× {language === 'bn' ? 'কুরআনে' : 'in the Quran'}
+            {digits(word.quran_count ?? 0, language)}×{' '}
+            {language === 'bn' ? 'কুরআনে' : 'in the Quran'}
           </span>
         )}
       </div>

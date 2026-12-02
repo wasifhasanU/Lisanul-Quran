@@ -43,14 +43,7 @@ type FeedbackState = 'idle' | 'right' | 'wrong';
  * failed and nothing scolds.
  */
 export function Lesson({ lessonId, words, review = false, onFinish, onQuit }: Props) {
-  const {
-    words: allWords,
-    surahs,
-    settings,
-    gradeWord,
-    introduceWord,
-    completeLesson,
-  } = useApp();
+  const { words: allWords, surahs, settings, gradeWord, introduceWord, completeLesson } = useApp();
   const language = settings.language;
 
   const lesson = useMemo(
@@ -236,7 +229,10 @@ export function Lesson({ lessonId, words, review = false, onFinish, onQuit }: Pr
                       className="mt-1 text-xs tabular-nums text-muted"
                       data-testid="intro-progress"
                     >
-                      {t.wordOf(digits(introAt.position, language), digits(introAt.total, language))}
+                      {t.wordOf(
+                        digits(introAt.position, language),
+                        digits(introAt.total, language),
+                      )}
                     </p>
                   )}
                 </div>

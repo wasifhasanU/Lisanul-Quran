@@ -50,7 +50,7 @@ export const ATTRIBUTIONS: readonly Attribution[] = [
       'Quran data provided by Quran Foundation. Audio is streamed from their CDN at the ' +
       'moment it is played and is never copied into this app or re-hosted.',
     pending:
-      'Quran Foundation\'s API does not name the reciter of the word-by-word recordings, so ' +
+      "Quran Foundation's API does not name the reciter of the word-by-word recordings, so " +
       'no reciter is credited here yet. We have asked them, and the name goes in this space ' +
       'as soon as they give it — crediting the wrong person would be worse than crediting ' +
       'nobody.',

@@ -115,31 +115,20 @@ describe('the example ayah', () => {
   const cited = word({ examples: [example] });
 
   it('cites the surah by name and shows the English translation', () => {
-    render(
-      <WordCard word={cited} language="en" showTransliteration surahs={surahs()} />,
-    );
+    render(<WordCard word={cited} language="en" showTransliteration surahs={surahs()} />);
     expect(screen.getByTestId('ayah-citation').textContent).toBe('Al-Ikhlas 112:2');
     expect(screen.getByText('Allah, the Eternal Refuge.')).toBeTruthy();
   });
 
   it('shows the Bangla translation and Bangla digits in Bangla', () => {
-    render(
-      <WordCard word={cited} language="bn" showTransliteration surahs={surahs()} />,
-    );
+    render(<WordCard word={cited} language="bn" showTransliteration surahs={surahs()} />);
     // The name is still Latin: no source names the surahs in Bangla yet.
     expect(screen.getByTestId('ayah-citation').textContent).toBe('Al-Ikhlas ১১২:২');
     expect(screen.getByText('আল্লাহ অমুখাপেক্ষী।')).toBeTruthy();
   });
 
   it('uses the Bangla surah name once an expert has written it', () => {
-    render(
-      <WordCard
-        word={cited}
-        language="bn"
-        showTransliteration
-        surahs={surahs('আল-ইখলাস')}
-      />,
-    );
+    render(<WordCard word={cited} language="bn" showTransliteration surahs={surahs('আল-ইখলাস')} />);
     expect(screen.getByTestId('ayah-citation').textContent).toBe('আল-ইখলাস ১১২:২');
   });
 

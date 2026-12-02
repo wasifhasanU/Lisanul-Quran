@@ -58,10 +58,9 @@ async function atCard(language: Language, position: number): Promise<void> {
     language === 'bn' ? BANGLA[position]! : String(position),
     language === 'bn' ? BANGLA[Number(TOTAL)]! : TOTAL,
   );
-  await waitFor(
-    () => expect(screen.getByTestId('intro-progress').textContent).toBe(expected),
-    { timeout: 10_000 },
-  );
+  await waitFor(() => expect(screen.getByTestId('intro-progress').textContent).toBe(expected), {
+    timeout: 10_000,
+  });
 }
 
 const BANGLA = ['০', '১', '২', '৩', '৪', '৫'];
