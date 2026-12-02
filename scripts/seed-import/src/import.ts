@@ -156,6 +156,13 @@ function wordRow(word: SeedWord, unitId: string) {
     translit_bn: word.translit_bn,
     translit_en: word.translit_en,
     quran_count: word.quran_count,
+    // Where the word itself is recited, chosen by how it is written rather
+    // than taken from the example ayah — see scripts/seed-import/src/recitation.ts.
+    audio_surah: word.audio?.surah ?? null,
+    audio_ayah: word.audio?.ayah ?? null,
+    audio_word_position: word.audio?.word_position ?? null,
+    audio_form: word.audio?.surface_form ?? null,
+    audio_match: word.audio?.match ?? null,
     expert_note: word.expert_note,
     // Level 1 goes live so lessons have content; building blocks stay draft
     // until an expert writes their meanings. Neither is marked as checked.

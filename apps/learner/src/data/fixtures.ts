@@ -36,6 +36,13 @@ function fixtureWord(index: number): LearnerWord {
     translit_en: `tajriba ${index}`,
     audio_normal_path: null,
     audio_slow_path: null,
+    // No recitation: a fixture is not a word of the Quran, so there is nothing
+    // to play and the card shows no play button.
+    audio_surah: null,
+    audio_ayah: null,
+    audio_word_position: null,
+    audio_form: null,
+    audio_match: null,
     quran_count: 100 - index,
     expert_note: null,
     status: 'published',

@@ -22,6 +22,7 @@ import { loadCorpus } from './parse/corpus.ts';
 import { loadQulWordTranslations } from './parse/qul.ts';
 import { loadSurahNames, type SeedSurah } from './parse/surahs.ts';
 import { loadTanzil } from './parse/tanzil.ts';
+import { chooseRecitation, recitationWarning, type FormMatch } from './recitation.ts';
 import { stamp } from './sources.ts';
 import type { WordTypeName } from './parse/corpus.ts';
 
@@ -40,6 +41,22 @@ export interface SeedExample {
   translation_bn: string | null;
   translation_en: string | null;
   translation_source: string | null;
+}
+
+/**
+ * Where the word itself is recited, which is not where it is illustrated.
+ *
+ * The example ayah is chosen to teach; the word standing in it is usually
+ * inflected. This points at a verse that writes the word the way the card
+ * does, so a learner hears what they are reading. See recitation.ts.
+ */
+export interface SeedAudio {
+  surah: number;
+  ayah: number;
+  word_position: number;
+  /** The written word at that position. */
+  surface_form: string;
+  match: FormMatch;
 }
 
 /**
@@ -70,6 +87,8 @@ export interface SeedWord {
   expert_note: string | null;
   sources: Record<string, string>;
   example: SeedExample | null;
+  /** Where the word is recited. Null when no verse writes it at all. */
+  audio: SeedAudio | null;
   /** Set when the lemma looks unvowelled — flagged for experts in the sheet. */
   harakat_warning: string | null;
   /** Share of occurrences that agreed on the chosen meaning, 0..1. */
@@ -135,6 +154,15 @@ export function buildDataset(): Dataset {
     const root = entry.root ? buckwalterToArabic(entry.root) : null;
     const example = chooseExample(entry.occurrences, ayahs);
 
+    // Audio is looked up at its own position, not the example's: قَالَ is
+    // taught with a verse that writes يَقُولُ, and that is what would play.
+    const recitation = chooseRecitation(
+      arabic,
+      entry.occurrences,
+      ayahs,
+      example ? { surah: example.surah, ayah: example.ayah, word: example.wordPosition } : null,
+    );
+
     // Every complete-word occurrence votes on the meaning, rather than taking
     // whichever gloss the example ayah happened to carry.
     const enConsensus = consensusMeaning(entry.occurrences, en.translations, ayahs, arabic);
@@ -161,6 +189,13 @@ export function buildDataset(): Dataset {
       sources.translit_en = describe(stamp('qulTranslitEn'), translitConsensus);
     }
     if (example) sources.example = `${stamp('tanzil')} — ${example.surah}:${example.ayah}`;
+    if (recitation) {
+      sources.audio_reference =
+        `${stamp('corpus')} / ${stamp('tanzil')} — ${recitation.surah}:${recitation.ayah} ` +
+        `word ${recitation.wordPosition}, written ${recitation.surfaceForm} ` +
+        `(${recitation.match} match for the card's ${arabic}); the recitation itself is ` +
+        'streamed from Quran Foundation at that position and never stored here';
+    }
 
     const lowAgreement = needsExpertEye(enConsensus) || needsExpertEye(bnConsensus);
 
@@ -172,6 +207,8 @@ export function buildDataset(): Dataset {
           'meaning and the vowelled form.',
       );
     }
+    const audioWarning = recitation ? recitationWarning(arabic, recitation) : null;
+    if (audioWarning) notesForExpert.push(audioWarning);
     if (lowAgreement) {
       notesForExpert.push(
         `Occurrences disagreed on the meaning (English ${percent(enConsensus)}, ` +
@@ -199,6 +236,15 @@ export function buildDataset(): Dataset {
       expert_note: notesForExpert.length > 0 ? notesForExpert.join(' ') : null,
       sources,
       example: example ? describeExample(example, ayahEn, ayahBn) : null,
+      audio: recitation
+        ? {
+            surah: recitation.surah,
+            ayah: recitation.ayah,
+            word_position: recitation.wordPosition,
+            surface_form: recitation.surfaceForm,
+            match: recitation.match,
+          }
+        : null,
       harakat_warning: !hasHarakat(arabic)
         ? 'Lemma has no harakat at all — an expert must supply the vowelled form.'
         : !looksFullyVowelled(arabic)
@@ -206,9 +252,7 @@ export function buildDataset(): Dataset {
           : null,
       meaning_en_agreement: enConsensus.meaning ? round(enConsensus.agreement) : null,
       meaning_bn_agreement: bnConsensus.meaning ? round(bnConsensus.agreement) : null,
-      translit_en_agreement: translitConsensus.meaning
-        ? round(translitConsensus.agreement)
-        : null,
+      translit_en_agreement: translitConsensus.meaning ? round(translitConsensus.agreement) : null,
       low_agreement: lowAgreement,
     };
   };
@@ -390,7 +434,15 @@ export function summarise(dataset: Dataset): string[] {
     `  example translation empty: bn ${empty(level1, (w) => w.example?.translation_bn)}, ` +
       `en ${empty(level1, (w) => w.example?.translation_en)}`,
   );
-  lines.push(`  audio empty:       ${level1.length} (re-hosting not permitted)`);
+  const byMatch = (words: SeedWord[], match: FormMatch) =>
+    words.filter((w) => w.audio?.match === match).length;
+  lines.push(
+    `  audio read from the card's own form: ${byMatch(level1, 'exact')} exactly, ` +
+      `${byMatch(level1, 'case-ending')} differing only in the case ending, ` +
+      `${byMatch(level1, 'closest')} closest-form only (flagged), ` +
+      `${empty(level1, (w) => w.audio)} with no verse to read from`,
+  );
+  lines.push('  audio files stored: 0 (re-hosting not permitted; streamed at play)');
   lines.push(
     `  flagged, meaning agreement under ${Math.round(AGREEMENT_THRESHOLD * 100)}%: ` +
       `${level1.filter((w) => w.low_agreement).length}`,
@@ -408,6 +460,18 @@ export function summarise(dataset: Dataset): string[] {
       '0 with a Bangla name (no source; experts fill name_bn in the portal).',
   );
 
+  const moved = movedAudio(dataset).filter((row) => row.set === 'level-1');
+  lines.push('');
+  lines.push(
+    `Audio moved off the example position — ${moved.length} of ${level1.length} Level 1 words:`,
+  );
+  for (const row of moved) {
+    lines.push(
+      `  ${row.arabic}: was ${row.from} (${row.wasForm}) -> now ${row.to} ` +
+        `(${row.nowForm}, ${row.match})`,
+    );
+  }
+
   lines.push('');
   lines.push(`Variant forms — ${variants.length} words, unpublished:`);
   for (const variant of variants) {
@@ -415,4 +479,44 @@ export function summarise(dataset: Dataset): string[] {
   }
 
   return lines;
+}
+
+/** A word whose recitation is not read from its example ayah, and why. */
+export interface MovedAudio {
+  set: WordSet;
+  arabic: string;
+  from: string;
+  wasForm: string;
+  to: string;
+  nowForm: string;
+  match: FormMatch;
+}
+
+/**
+ * Every word whose audio now comes from somewhere other than its example.
+ *
+ * This is the list of words a learner would previously have heard wrongly: the
+ * example's position held an inflected form, and that is what played.
+ */
+export function movedAudio(dataset: Dataset): MovedAudio[] {
+  const moved: MovedAudio[] = [];
+  for (const word of dataset.words) {
+    const { audio, example } = word;
+    if (!audio || !example) continue;
+    const same =
+      audio.surah === example.surah &&
+      audio.ayah === example.ayah &&
+      audio.word_position === example.word_position;
+    if (same) continue;
+    moved.push({
+      set: word.set,
+      arabic: word.arabic,
+      from: `${example.surah}:${example.ayah} w${example.word_position}`,
+      wasForm: example.surface_form,
+      to: `${audio.surah}:${audio.ayah} w${audio.word_position}`,
+      nowForm: audio.surface_form,
+      match: audio.match,
+    });
+  }
+  return moved;
 }

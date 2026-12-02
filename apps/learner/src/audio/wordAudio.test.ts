@@ -27,11 +27,25 @@ const example = {
   updated_at: '2026-12-02T00:00:00.000Z',
 };
 
+/**
+ * A word with an audio reference of its own.
+ *
+ * The reference is what is played; the example is only what is read. They are
+ * different places here on purpose, because for most words they really are.
+ */
 const word = (overrides: Partial<LearnerWord> = {}): LearnerWord => ({
   ...FIXTURE_WORDS[0]!,
   examples: [example],
+  audio_surah: 1,
+  audio_ayah: 2,
+  audio_word_position: 3,
+  audio_form: 'تَجْرِبَة',
+  audio_match: 'exact',
   ...overrides,
 });
+
+/** The same word recited somewhere else, for a second cache key. */
+const elsewhere = (): LearnerWord => word({ audio_surah: 9, audio_ayah: 1 });
 
 const reply = (body: Record<string, unknown>, ok = true) =>
   Promise.resolve({
@@ -49,13 +63,28 @@ afterEach(() => {
 });
 
 describe('where a word is', () => {
-  it('reads the location from the example ayah', () => {
+  it("reads the location from the word's own audio reference", () => {
     expect(locationOf(word())).toEqual({ surah: 1, ayah: 2, word: 3 });
   });
 
-  it('has no location when no source placed the word in an ayah', () => {
-    expect(locationOf(word({ examples: [] }))).toBeNull();
-    expect(locationOf(word({ examples: [{ ...example, word_position: null }] }))).toBeNull();
+  it('ignores the example ayah, which holds a different form of the word', () => {
+    // This was the bug: قَالَ is taught with a verse that writes يَقُولُ, and
+    // that is the word that played.
+    const taughtElsewhere = word({
+      audio_surah: 112,
+      audio_ayah: 2,
+      audio_word_position: 1,
+      examples: [{ ...example, surah: 89, ayah: 24, word_position: 1 }],
+    });
+
+    expect(locationOf(taughtElsewhere)).toEqual({ surah: 112, ayah: 2, word: 1 });
+  });
+
+  it('has no location when no verse writes the word as the card does', () => {
+    const silent = { audio_surah: null, audio_ayah: null, audio_word_position: null };
+    expect(locationOf(word(silent))).toBeNull();
+    // An example is not a substitute: a card with no reference stays quiet.
+    expect(locationOf(word({ ...silent, examples: [example] }))).toBeNull();
   });
 
   it('keys the cache by the location, not the word row', () => {
@@ -153,7 +182,7 @@ describe('resolving the audio', () => {
 
     // Now the environment is known, so the stored answer is believed.
     forgetResolvedAudio();
-    await resolveAudio(word({ examples: [{ ...example, surah: 9, ayah: 1 }] }));
+    await resolveAudio(elsewhere());
     expect(await resolveAudio(word())).toEqual({ state: 'none' });
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
@@ -162,7 +191,10 @@ describe('resolving the audio', () => {
     // This is the pre-live to production switch: every word outside
     // Al-Fatihah and Al-Baqarah was stored as silent, and all of them have
     // audio now. None of those answers may survive the switch.
-    vi.stubGlobal('fetch', vi.fn(() => reply({ url: null, environment: 'prelive' })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => reply({ url: null, environment: 'prelive' })),
+    );
     expect(await resolveAudio(word())).toEqual({ state: 'none' });
 
     forgetResolvedAudio();
@@ -210,7 +242,10 @@ describe('resolving the audio', () => {
   });
 
   it('re-asks a silent word once the stored answer is a day old', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => reply({ url: null })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => reply({ url: null })),
+    );
     await resolveAudio(word());
 
     const stale = new Date(Date.now() - NEGATIVE_AUDIO_TTL_MS - 1000).toISOString();
@@ -218,7 +253,7 @@ describe('resolving the audio', () => {
 
     forgetResolvedAudio();
     // Learn the environment from another word, so only the age is in question.
-    await resolveAudio(word({ examples: [{ ...example, surah: 9, ayah: 1 }] }));
+    await resolveAudio(elsewhere());
 
     const now = vi.fn(() => reply({ url: 'https://audio.qurancdn.com/wbw/001_002_003.mp3' }));
     vi.stubGlobal('fetch', now);
@@ -229,16 +264,25 @@ describe('resolving the audio', () => {
   });
 
   it('says offline rather than "no recording" when the lookup fails', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('network down'))));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new Error('network down'))),
+    );
     expect(await resolveAudio(word())).toEqual({ state: 'offline' });
   });
 
   it('does not remember a failure — the word may well have audio tomorrow', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('network down'))));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new Error('network down'))),
+    );
     await resolveAudio(word());
     expect(await db.audio.count()).toBe(0);
 
-    vi.stubGlobal('fetch', vi.fn(() => reply({ url: 'https://audio.qurancdn.com/wbw/x.mp3' })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => reply({ url: 'https://audio.qurancdn.com/wbw/x.mp3' })),
+    );
     expect(await resolveAudio(word())).toEqual({
       state: 'available',
       url: 'https://audio.qurancdn.com/wbw/x.mp3',
@@ -246,15 +290,19 @@ describe('resolving the audio', () => {
   });
 
   it('treats an upstream error as offline, not as silence', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => reply({ url: null }, false)));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => reply({ url: null }, false)),
+    );
     expect(await resolveAudio(word())).toEqual({ state: 'offline' });
   });
 
-  it('never asks for a word no source placed in an ayah', async () => {
+  it('never asks for a word that has no audio reference', async () => {
     const fetchMock = vi.fn(() => reply({ url: null }));
     vi.stubGlobal('fetch', fetchMock);
 
-    expect(await resolveAudio(word({ examples: [] }))).toEqual({ state: 'none' });
+    const silent = word({ audio_surah: null, audio_ayah: null, audio_word_position: null });
+    expect(await resolveAudio(silent)).toEqual({ state: 'none' });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

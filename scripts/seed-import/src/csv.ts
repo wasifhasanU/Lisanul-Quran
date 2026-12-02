@@ -36,7 +36,13 @@ const COLUMNS: Array<[string, (w: SeedWord) => string]> = [
   ['example_surface_form', (w) => w.example?.surface_form ?? ''],
   ['example_translation_bn', (w) => w.example?.translation_bn ?? ''],
   ['example_translation_en', (w) => w.example?.translation_en ?? ''],
-  ['audio', () => 'not stored — streamed at runtime, see Credits'],
+  // Where the recitation is read from. Not the example: see recitation.ts.
+  ['audio_surah', (w) => (w.audio ? String(w.audio.surah) : '')],
+  ['audio_ayah', (w) => (w.audio ? String(w.audio.ayah) : '')],
+  ['audio_word_position', (w) => (w.audio ? String(w.audio.word_position) : '')],
+  ['audio_form_heard', (w) => w.audio?.surface_form ?? ''],
+  ['audio_matches_card', (w) => w.audio?.match ?? 'no verse writes this word'],
+  ['audio_file', () => 'not stored — streamed at runtime, see Credits'],
   ['expert_reviewed', () => 'false'],
   ['expert_note', (w) => w.expert_note ?? ''],
   ['harakat_check', (w) => w.harakat_warning ?? ''],
@@ -50,6 +56,7 @@ const COLUMNS: Array<[string, (w: SeedWord) => string]> = [
   ['source_meaning_en', (w) => w.sources.meaning_en ?? ''],
   ['source_translit_en', (w) => w.sources.translit_en ?? ''],
   ['source_example', (w) => w.sources.example ?? ''],
+  ['source_audio_reference', (w) => w.sources.audio_reference ?? ''],
   ['import_key', (w) => w.import_key],
 ];
 

@@ -47,6 +47,15 @@ export interface Unit {
  */
 export type WordSources = Record<string, string>;
 
+/**
+ * How closely the recording matches the word on the card.
+ *
+ * `case-ending` is the same word with the ending its verse gave it (قَوْمٌ for
+ * قَوْم); `closest` means no verse writes the word the way the card does, so a
+ * learner hears something else and an expert has to settle it.
+ */
+export type AudioMatch = 'exact' | 'case-ending' | 'closest';
+
 export interface Word {
   id: Uuid;
   unit_id: Uuid;
@@ -61,6 +70,18 @@ export interface Word {
   translit_en: string | null;
   audio_normal_path: string | null;
   audio_slow_path: string | null;
+  /**
+   * Where the word itself is recited: a verse that writes it as the card does,
+   * which is usually NOT the example ayah — the example is chosen to teach and
+   * the word standing in it is normally inflected. Null when no verse writes
+   * it, in which case there is nothing to play.
+   */
+  audio_surah: number | null;
+  audio_ayah: number | null;
+  audio_word_position: number | null;
+  /** The written word at that position — what a learner actually hears. */
+  audio_form: string | null;
+  audio_match: AudioMatch | null;
   quran_count: number | null;
   expert_note: string | null;
   status: WordStatus;

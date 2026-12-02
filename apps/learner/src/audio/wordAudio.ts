@@ -19,9 +19,7 @@ import { cacheAudioUrl, getCachedAudioUrl } from '../store/db.ts';
  */
 
 export type AudioLookup =
-  | { state: 'available'; url: string }
-  | { state: 'none' }
-  | { state: 'offline' };
+  { state: 'available'; url: string } | { state: 'none' } | { state: 'offline' };
 
 /** Where a word's recitation is: its example ayah and the word's place in it. */
 export interface WordLocation {
@@ -31,13 +29,24 @@ export interface WordLocation {
 }
 
 /**
- * A word can only be heard where a source placed it in an ayah. Words whose
- * example has no word position cannot be looked up at all.
+ * Where to play the word from: the word's own audio reference, never its
+ * example.
+ *
+ * The example ayah is chosen to teach — short, familiar — and the word standing
+ * in it is usually inflected, so playing that position plays a different word:
+ * قَالَ is taught with 89:24, which writes يَقُولُ. The import picks a verse
+ * that writes the word as the card does and stores it separately; this reads
+ * only that.
+ *
+ * A word with no reference has nothing to play, and the button stays away.
+ * That includes a word cached on the device before the reference existed: it
+ * is silent until the next sync, which is better than confidently playing the
+ * wrong word.
  */
 export function locationOf(word: LearnerWord): WordLocation | null {
-  const example = word.examples[0];
-  if (!example || example.word_position === null) return null;
-  return { surah: example.surah, ayah: example.ayah, word: example.word_position };
+  const { audio_surah: surah, audio_ayah: ayah, audio_word_position: position } = word;
+  if (surah == null || ayah == null || position == null) return null;
+  return { surah, ayah, word: position };
 }
 
 export function cacheKey(location: WordLocation): string {

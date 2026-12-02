@@ -25,6 +25,7 @@ const dataset: Dataset = {
       expert_note: null,
       sources: { arabic: 'Corpus' },
       example: null,
+      audio: null,
       harakat_warning: null,
       meaning_en_agreement: 0.82,
       translit_en_agreement: 0.71,
@@ -70,5 +71,33 @@ describe('review sheet', () => {
 
   it('writes one row per word plus a header', () => {
     expect(toCsv(dataset).trimEnd().split('\r\n')).toHaveLength(2);
+  });
+
+  it("shows where the audio is read from, and says when it is not the card's word", () => {
+    const [header, row] = toCsv({
+      ...dataset,
+      words: [
+        {
+          ...dataset.words[0]!,
+          audio: {
+            surah: 2,
+            ayah: 30,
+            word_position: 2,
+            surface_form: 'ٱللَّه',
+            match: 'closest',
+          },
+        },
+      ],
+    })
+      .trimEnd()
+      .split('\r\n');
+
+    expect(header).toContain('audio_word_position');
+    expect(header).toContain('audio_matches_card');
+    expect(row).toContain('closest');
+  });
+
+  it('says plainly when no verse writes the word as the card does', () => {
+    expect(toCsv(dataset)).toContain('no verse writes this word');
   });
 });

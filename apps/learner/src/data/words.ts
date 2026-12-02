@@ -22,7 +22,8 @@ import type { LearnerWord } from './types.ts';
 
 const SELECT =
   'id, unit_id, sort_order, arabic, root, word_type, meaning_bn, meaning_en, ' +
-  'translit_bn, translit_en, audio_normal_path, audio_slow_path, quran_count, ' +
+  'translit_bn, translit_en, audio_normal_path, audio_slow_path, ' +
+  'audio_surah, audio_ayah, audio_word_position, audio_form, audio_match, quran_count, ' +
   'expert_note, status, expert_reviewed, created_by, reviewed_by, published_at, ' +
   'created_at, updated_at, sources, word_examples(*)';
 
