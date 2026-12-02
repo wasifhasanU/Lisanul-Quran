@@ -57,6 +57,20 @@ export interface CachedSurah {
   cachedAt: string;
 }
 
+/**
+ * A word's recitation URL, remembered so the lookup runs once per device.
+ *
+ * Only the URL is kept, never the audio: Quran Foundation's terms do not
+ * permit their recordings to be copied or re-hosted. `url` is null when the
+ * lookup came back with no recording for that word, which is also worth
+ * remembering so the app does not ask again on every card.
+ */
+export interface CachedAudio {
+  key: string;
+  url: string | null;
+  cachedAt: string;
+}
+
 export interface Meta {
   id: 'meta';
   lastSyncedAt: string | null;
@@ -68,6 +82,7 @@ const db = new Dexie('lisanul-quran') as Dexie & {
   stats: EntityTable<Stats, 'id'>;
   words: EntityTable<CachedWord, 'id'>;
   surahs: EntityTable<CachedSurah, 'number'>;
+  audio: EntityTable<CachedAudio, 'key'>;
   meta: EntityTable<Meta, 'id'>;
 };
 
@@ -83,6 +98,11 @@ db.version(1).stores({
 // them; only the new table is added, so nobody loses their progress.
 db.version(2).stores({
   surahs: 'number',
+});
+
+// Audio URLs arrived later still. Same again: only the new table is added.
+db.version(3).stores({
+  audio: 'key',
 });
 
 export { db };
@@ -155,6 +175,16 @@ export async function getCachedSurahs(): Promise<Surah[]> {
   return rows.map((row) => row.surah);
 }
 
+/** `undefined` means never looked up; `null` means looked up and there is none. */
+export async function getCachedAudioUrl(key: string): Promise<string | null | undefined> {
+  const row = await db.audio.get(key);
+  return row ? row.url : undefined;
+}
+
+export async function cacheAudioUrl(key: string, url: string | null): Promise<void> {
+  await db.audio.put({ key, url, cachedAt: new Date().toISOString() });
+}
+
 export async function getLastSyncedAt(): Promise<string | null> {
   return (await db.meta.get('meta'))?.lastSyncedAt ?? null;
 }
@@ -167,6 +197,7 @@ export async function clearAll(): Promise<void> {
     db.stats.clear(),
     db.words.clear(),
     db.surahs.clear(),
+    db.audio.clear(),
     db.meta.clear(),
   ]);
 }

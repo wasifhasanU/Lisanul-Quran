@@ -89,7 +89,7 @@ export function WordCard({
       </div>
 
       <div className="mt-4 flex justify-center">
-        <AudioButton word={word} />
+        <AudioButton word={word} language={language} />
       </div>
 
       {example && (

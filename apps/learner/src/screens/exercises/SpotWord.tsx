@@ -5,6 +5,7 @@ import type { Surah } from '@lisanul/shared';
 import { citeAyah } from '../../domain/citation.ts';
 import type { Language } from '../../data/types.ts';
 import { meaningIn, transliterationFor } from '../../data/types.ts';
+import { AudioButton } from '../../ui/AudioButton.tsx';
 
 interface Props {
   step: SpotWordStep;
@@ -48,6 +49,9 @@ export function SpotWord({
             {meaning}
           </p>
         )}
+        <div className="mt-3 flex justify-center">
+          <AudioButton word={step.word} language={language} />
+        </div>
       </div>
 
       <div className="card px-4 py-6">

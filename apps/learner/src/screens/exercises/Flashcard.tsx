@@ -3,6 +3,7 @@ import { motion, useMotionValue, useTransform } from 'motion/react';
 import type { FlashcardStep } from '../../domain/lesson.ts';
 import type { Language } from '../../data/types.ts';
 import { meaningIn, transliterationFor } from '../../data/types.ts';
+import { AudioButton } from '../../ui/AudioButton.tsx';
 import { Button } from '../../ui/Button.tsx';
 
 interface Props {
@@ -70,6 +71,10 @@ export function Flashcard({ step, language, showTransliteration, onAnswer }: Pro
             {translit}
           </p>
         )}
+
+        <div className="mt-4 flex justify-center">
+          <AudioButton word={step.word} language={language} />
+        </div>
 
         {revealed ? (
           <p lang={language} className="mt-6 text-xl font-semibold">

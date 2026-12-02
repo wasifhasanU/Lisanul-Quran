@@ -1,46 +1,49 @@
-import { AUDIO_BUCKET } from '@lisanul/shared';
-import { supabase } from '../supabase.ts';
 import type { LearnerWord } from '../data/types.ts';
+import { resolveAudio } from './wordAudio.ts';
 
 /**
- * Word audio.
+ * Playing a word.
  *
- * No word has audio yet, so every play control is hidden rather than disabled
- * (see `hasAudio`). The player is written so that the day `audio_normal_path`
- * is filled in, playback works with no further change — including the 0.75x
- * slow speed, which is done with playbackRate rather than a second file.
+ * The recording is streamed from Quran Foundation's CDN at the moment it is
+ * played — their terms do not permit re-hosting, so nothing is stored here.
+ * The slow speed is the same file at 0.75x rather than a second recording,
+ * with pitch preserved where the browser can.
  */
 
 export type PlaybackSpeed = 'normal' | 'slow';
 export const SLOW_RATE = 0.75;
 
-/** Resolves a stored bucket path to a playable URL. */
-export function audioUrl(word: LearnerWord, speed: PlaybackSpeed): string | null {
-  // A dedicated slow recording wins when one exists; otherwise the normal
-  // recording is slowed down at playback time.
-  const path =
-    speed === 'slow' ? (word.audio_slow_path ?? word.audio_normal_path) : word.audio_normal_path;
-  if (!path) return null;
-  if (/^https?:\/\//.test(path)) return path;
-  return supabase.storage.from(AUDIO_BUCKET).getPublicUrl(path).data.publicUrl;
+export function rateFor(speed: PlaybackSpeed): number {
+  return speed === 'slow' ? SLOW_RATE : 1;
 }
 
-/** True when a dedicated slow file exists, so playbackRate is not needed. */
-export function hasDedicatedSlow(word: LearnerWord): boolean {
-  return Boolean(word.audio_slow_path);
+let current: HTMLAudioElement | null = null;
+
+/** Stops whatever is playing, so two words never overlap. */
+export function stopPlayback(): void {
+  if (!current) return;
+  current.pause();
+  current = null;
 }
 
-export async function playWord(word: LearnerWord, speed: PlaybackSpeed): Promise<void> {
-  const url = audioUrl(word, speed);
-  if (!url) return;
-
+export async function playUrl(url: string, speed: PlaybackSpeed): Promise<void> {
+  stopPlayback();
   const audio = new Audio(url);
-  audio.playbackRate = speed === 'slow' && !hasDedicatedSlow(word) ? SLOW_RATE : 1;
-  // Keeps pitch natural when slowed, where the browser supports it.
+  audio.playbackRate = rateFor(speed);
+  // Keeps the recitation at its natural pitch when slowed, where supported.
   (audio as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = true;
+  current = audio;
   try {
     await audio.play();
   } catch {
-    // Autoplay refusal or a missing file: silence is the right fallback.
+    // Autoplay refusal or a network drop mid-stream: silence, not a crash.
+    if (current === audio) current = null;
   }
+}
+
+/** Resolves the word's URL if needed, then plays it. */
+export async function playWord(word: LearnerWord, speed: PlaybackSpeed): Promise<void> {
+  const lookup = await resolveAudio(word);
+  if (lookup.state !== 'available') return;
+  await playUrl(lookup.url, speed);
 }

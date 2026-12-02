@@ -41,6 +41,21 @@ export const ATTRIBUTIONS: readonly Attribution[] = [
     notice: 'Copyright (C) 2011 Kais Dukes. Morphological annotation used with attribution.',
   },
   {
+    id: 'quran-foundation',
+    used_for: 'Word-by-word recitation audio, streamed at play time',
+    name: 'Quran Foundation',
+    url: 'https://quran.foundation',
+    licence: 'Quran Foundation Developer Terms of Service',
+    notice:
+      'Quran data provided by Quran Foundation. Audio is streamed from their CDN at the ' +
+      'moment it is played and is never copied into this app or re-hosted.',
+    pending:
+      'Quran Foundation\'s API does not name the reciter of the word-by-word recordings, so ' +
+      'no reciter is credited here yet. We have asked them, and the name goes in this space ' +
+      'as soon as they give it — crediting the wrong person would be worse than crediting ' +
+      'nobody.',
+  },
+  {
     id: 'qul',
     used_for: 'Word-by-word meanings and ayah translations',
     name: 'Quranic Universal Library (Tarteel)',

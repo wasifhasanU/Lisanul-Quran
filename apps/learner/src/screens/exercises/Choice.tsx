@@ -2,6 +2,7 @@ import { motion } from 'motion/react';
 import type { ChooseArabicStep, ChooseMeaningStep } from '../../domain/lesson.ts';
 import type { Language } from '../../data/types.ts';
 import { transliterationFor } from '../../data/types.ts';
+import { AudioButton } from '../../ui/AudioButton.tsx';
 
 type Answered = { value: string; correct: boolean } | null;
 
@@ -37,6 +38,9 @@ export function ChooseMeaning({
           {translit}
         </p>
       )}
+      <div className="mt-4 flex justify-center">
+        <AudioButton word={step.word} language={language} />
+      </div>
       <div className="mb-8" />
 
       <div className="space-y-3">

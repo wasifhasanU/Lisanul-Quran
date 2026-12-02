@@ -32,7 +32,3 @@ export function translitIn(word: LearnerWord, language: Language): string | null
 export function transliterationFor(word: LearnerWord, language: Language): string | null {
   return translitIn(word, language) ?? translitIn(word, 'en');
 }
-
-export function hasAudio(word: LearnerWord): boolean {
-  return Boolean(word.audio_normal_path);
-}

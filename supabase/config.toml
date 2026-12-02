@@ -42,3 +42,17 @@ enable_confirmations = false
 
 [analytics]
 enabled = false
+
+# ---------------------------------------------------------------------------
+# Edge Functions
+# ---------------------------------------------------------------------------
+
+[functions.word-audio]
+# Where a word's recitation can be streamed from. It holds the Quran
+# Foundation client secret and returns only a public URL on their CDN — no
+# secret, and no learner data, ever leaves it.
+#
+# verify_jwt is off because the learner app has no sign-in: a guest has no JWT
+# to present. The function reads nothing from our database and returns nothing
+# that is not already public, so the exposure is the request itself.
+verify_jwt = false
