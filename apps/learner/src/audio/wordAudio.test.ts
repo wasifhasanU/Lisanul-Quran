@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FIXTURE_WORDS } from '../data/fixtures.ts';
 import type { LearnerWord } from '../data/types.ts';
 import { cacheKey, forgetResolvedAudio, locationOf, resolveAudio } from './wordAudio.ts';
-import { db } from '../store/db.ts';
+import { db, NEGATIVE_AUDIO_TTL_MS } from '../store/db.ts';
 
 /**
  * Resolving where a word's recitation lives.
@@ -33,8 +33,11 @@ const word = (overrides: Partial<LearnerWord> = {}): LearnerWord => ({
   ...overrides,
 });
 
-const reply = (body: unknown, ok = true) =>
-  Promise.resolve({ ok, json: () => Promise.resolve(body) } as Response);
+const reply = (body: Record<string, unknown>, ok = true) =>
+  Promise.resolve({
+    ok,
+    json: () => Promise.resolve({ environment: 'production', ...body }),
+  } as Response);
 
 beforeEach(async () => {
   forgetResolvedAudio();
@@ -127,14 +130,102 @@ describe('resolving the audio', () => {
     expect(second).not.toHaveBeenCalled();
   });
 
-  it('remembers that a word has no recording, and does not keep asking', async () => {
+  it('remembers within a session that a word has no recording', async () => {
     const fetchMock = vi.fn(() => reply({ url: null, reason: 'not in this environment' }));
     vi.stubGlobal('fetch', fetchMock);
 
     expect(await resolveAudio(word())).toEqual({ state: 'none' });
-    forgetResolvedAudio();
     expect(await resolveAudio(word())).toEqual({ state: 'none' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-asks the first silent word of a session, then trusts the rest', async () => {
+    // A stored "no recording" is only true of the dataset that said so, and a
+    // fresh session does not yet know which dataset is answering. One question
+    // settles it; the words after that are answered from the device.
+    const fetchMock = vi.fn(() => reply({ url: null }));
+    vi.stubGlobal('fetch', fetchMock);
+    await resolveAudio(word());
+
+    forgetResolvedAudio();
+    expect(await resolveAudio(word())).toEqual({ state: 'none' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Now the environment is known, so the stored answer is believed.
+    forgetResolvedAudio();
+    await resolveAudio(word({ examples: [{ ...example, surah: 9, ayah: 1 }] }));
+    expect(await resolveAudio(word())).toEqual({ state: 'none' });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('ignores a "no recording" recorded by a different environment', async () => {
+    // This is the pre-live to production switch: every word outside
+    // Al-Fatihah and Al-Baqarah was stored as silent, and all of them have
+    // audio now. None of those answers may survive the switch.
+    vi.stubGlobal('fetch', vi.fn(() => reply({ url: null, environment: 'prelive' })));
+    expect(await resolveAudio(word())).toEqual({ state: 'none' });
+
+    forgetResolvedAudio();
+    const afterSwitch = vi.fn(() =>
+      reply({ url: 'https://audio.qurancdn.com/wbw/001_002_003.mp3', environment: 'production' }),
+    );
+    vi.stubGlobal('fetch', afterSwitch);
+
+    expect(await resolveAudio(word())).toEqual({
+      state: 'available',
+      url: 'https://audio.qurancdn.com/wbw/001_002_003.mp3',
+    });
+  });
+
+  it('asks past the browser cache when silence does not say where it came from', async () => {
+    // An older version of the function let pre-live silence be cached for a
+    // day. Such a reply carries no environment, and believing it would leave
+    // a word mute that production has a recording for.
+    const calls: RequestCache[] = [];
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+      calls.push(init?.cache ?? 'default');
+      return calls.length === 1
+        ? Promise.resolve({
+            ok: true,
+            // No environment: this is the stale shape.
+            json: () => Promise.resolve({ url: null, reason: 'not in this environment' }),
+          } as Response)
+        : reply({ url: 'https://audio.qurancdn.com/wbw/112_002_001.mp3' });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await resolveAudio(word())).toEqual({
+      state: 'available',
+      url: 'https://audio.qurancdn.com/wbw/112_002_001.mp3',
+    });
+    expect(calls).toEqual(['default', 'reload']);
+  });
+
+  it('asks only once when the silence does say where it came from', async () => {
+    const fetchMock = vi.fn(() => reply({ url: null, environment: 'production' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await resolveAudio(word())).toEqual({ state: 'none' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-asks a silent word once the stored answer is a day old', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => reply({ url: null })));
+    await resolveAudio(word());
+
+    const stale = new Date(Date.now() - NEGATIVE_AUDIO_TTL_MS - 1000).toISOString();
+    await db.audio.put({ key: '1:2:3', url: null, environment: 'production', cachedAt: stale });
+
+    forgetResolvedAudio();
+    // Learn the environment from another word, so only the age is in question.
+    await resolveAudio(word({ examples: [{ ...example, surah: 9, ayah: 1 }] }));
+
+    const now = vi.fn(() => reply({ url: 'https://audio.qurancdn.com/wbw/001_002_003.mp3' }));
+    vi.stubGlobal('fetch', now);
+    expect(await resolveAudio(word())).toEqual({
+      state: 'available',
+      url: 'https://audio.qurancdn.com/wbw/001_002_003.mp3',
+    });
   });
 
   it('says offline rather than "no recording" when the lookup fails', async () => {

@@ -68,6 +68,16 @@ export interface CachedSurah {
 export interface CachedAudio {
   key: string;
   url: string | null;
+  /**
+   * Which Quran Foundation environment answered.
+   *
+   * It matters because "this word has no recording" is only true of the
+   * dataset that said so. Pre-live carries Al-Fatihah and Al-Baqarah alone, so
+   * every other word came back empty; when the switch to production was made,
+   * every one of those stored answers became wrong. Recording which
+   * environment spoke lets a stale "no" be spotted and asked again.
+   */
+  environment: string | null;
   cachedAt: string;
 }
 
@@ -175,14 +185,47 @@ export async function getCachedSurahs(): Promise<Surah[]> {
   return rows.map((row) => row.surah);
 }
 
+/**
+ * How long a "there is no recording" answer is trusted.
+ *
+ * A URL never changes, so a positive answer is kept for good. A negative one
+ * is a statement about the dataset on the day it was given — the environment
+ * can change, and Quran Foundation can add recordings — so it is re-checked
+ * after a day rather than believed forever.
+ */
+export const NEGATIVE_AUDIO_TTL_MS = 24 * 60 * 60 * 1000;
+
 /** `undefined` means never looked up; `null` means looked up and there is none. */
-export async function getCachedAudioUrl(key: string): Promise<string | null | undefined> {
+export async function getCachedAudioUrl(
+  key: string,
+  environment: string | null = null,
+  now = Date.now(),
+): Promise<string | null | undefined> {
   const row = await db.audio.get(key);
-  return row ? row.url : undefined;
+  if (!row) return undefined;
+  // A URL does not change, so it is believed whoever gave it.
+  if (row.url !== null) return row.url;
+
+  // A negative is believed only when it is known to have come from the dataset
+  // that is answering today. Until this session has heard from the function
+  // once, that is not known, so the first silent word of a session is asked
+  // again — and every later one is then answered from here. Rows written
+  // before environments were recorded never match, which is what makes the
+  // switch to production take effect rather than leaving words mute.
+  if (environment === null || row.environment !== environment) return undefined;
+
+  const age = now - Date.parse(row.cachedAt);
+  if (!Number.isFinite(age) || age > NEGATIVE_AUDIO_TTL_MS) return undefined;
+
+  return null;
 }
 
-export async function cacheAudioUrl(key: string, url: string | null): Promise<void> {
-  await db.audio.put({ key, url, cachedAt: new Date().toISOString() });
+export async function cacheAudioUrl(
+  key: string,
+  url: string | null,
+  environment: string | null = null,
+): Promise<void> {
+  await db.audio.put({ key, url, environment, cachedAt: new Date().toISOString() });
 }
 
 export async function getLastSyncedAt(): Promise<string | null> {

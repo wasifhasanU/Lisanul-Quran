@@ -20,6 +20,16 @@ GET /functions/v1/word-audio?surah=1&ayah=2&word=3
 Al-Fatihah and Al-Baqarah while we are on pre-live. The app hides the play
 button rather than showing one that does nothing.
 
+### Caching
+
+A found URL is sent with `cache-control: public, max-age=86400`, because a
+word's audio URL does not change. A `null` is sent with `no-store`, because
+"this word has no recording" is only true of the dataset that said so: when
+this function moved from pre-live to production, browsers holding a cached
+pre-live `null` went on reporting silence for every word outside the first two
+surahs. Every reply, silent or not, names the `environment` that gave it, so a
+client can tell whose answer it is holding.
+
 ## Secrets
 
 | Name | Required | Notes |

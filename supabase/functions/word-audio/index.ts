@@ -134,14 +134,24 @@ const CORS = {
   'access-control-allow-methods': 'GET, OPTIONS',
 };
 
-function json(body: unknown, status = 200): Response {
+/**
+ * A found URL may be cached hard; anything else may not.
+ *
+ * A word's audio URL never changes, so a day in the browser's cache costs
+ * nothing. "This word has no recording" is a different kind of answer: it is
+ * true only of the dataset that was answering. Caching it for a day meant that
+ * after the switch from pre-live to production, browsers went on replaying the
+ * pre-live silence for every word outside Al-Fatihah and Al-Baqarah — which is
+ * exactly what happened, and what this distinction prevents.
+ */
+function json(body: { url?: string | null } & Record<string, unknown>, status = 200): Response {
+  const cacheable = status === 200 && typeof body.url === 'string' && body.url.length > 0;
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       ...CORS,
       'content-type': 'application/json',
-      // A word's audio URL is stable, so let the browser and any proxy keep it.
-      'cache-control': status === 200 ? 'public, max-age=86400' : 'no-store',
+      'cache-control': cacheable ? 'public, max-age=86400' : 'no-store',
     },
   });
 }
@@ -176,9 +186,10 @@ export async function handle(request: Request): Promise<Response> {
     });
 
     if (response.status === 404) {
-      // On prelive only Al-Fatihah and Al-Baqarah exist, so this is the normal
-      // answer for most words until production access is approved.
-      return json({ url: null, reason: 'not in this environment' });
+      // On prelive only Al-Fatihah and Al-Baqarah exist, so this was the normal
+      // answer for most words before production access. The environment goes
+      // out with it, so a client can tell whose silence it is holding.
+      return json({ url: null, reason: 'not in this environment', environment: environment() });
     }
     if (!response.ok) {
       return json({ url: null, reason: `upstream ${response.status}` }, 502);
