@@ -1,6 +1,8 @@
 import { Fragment } from 'react';
 import { motion } from 'motion/react';
 import type { SpotWordStep } from '../../domain/lesson.ts';
+import type { Surah } from '@lisanul/shared';
+import { citeAyah } from '../../domain/citation.ts';
 import type { Language } from '../../data/types.ts';
 import { meaningIn, transliterationFor } from '../../data/types.ts';
 
@@ -8,12 +10,21 @@ interface Props {
   step: SpotWordStep;
   language: Language;
   showTransliteration: boolean;
+  /** Surah names by number, so the ayah is cited the same way as on a card. */
+  surahs?: Map<number, Surah>;
   answered: { index: number; correct: boolean } | null;
   onAnswer: (index: number) => void;
 }
 
 /** Tap the word inside the ayah. */
-export function SpotWord({ step, language, showTransliteration, answered, onAnswer }: Props) {
+export function SpotWord({
+  step,
+  language,
+  showTransliteration,
+  surahs,
+  answered,
+  onAnswer,
+}: Props) {
   const meaning = meaningIn(step.word, language);
   const translit = transliterationFor(step.word, language);
 
@@ -78,8 +89,8 @@ export function SpotWord({ step, language, showTransliteration, answered, onAnsw
           })}
         </p>
 
-        <p className="mt-4 text-center text-[11px] text-muted">
-          {language === 'bn' ? 'সূরা' : 'Surah'} {step.surah}:{step.ayah}
+        <p className="mt-4 text-center text-[11px] text-muted" data-testid="ayah-citation">
+          {citeAyah(surahs?.get(step.surah), step.surah, step.ayah, language)}
         </p>
       </div>
     </div>

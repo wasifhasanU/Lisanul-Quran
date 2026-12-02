@@ -321,6 +321,7 @@ export function Lesson({ lessonId, words, review = false, onFinish, onQuit }: Pr
                 step={step}
                 language={language}
                 showTransliteration={settings.showTransliteration}
+                surahs={surahs}
                 answered={
                   answered ? { index: Number(answered.value), correct: answered.correct } : null
                 }

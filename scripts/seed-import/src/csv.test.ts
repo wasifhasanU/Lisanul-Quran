@@ -27,6 +27,7 @@ const dataset: Dataset = {
       example: null,
       harakat_warning: null,
       meaning_en_agreement: 0.82,
+      translit_en_agreement: 0.71,
       meaning_bn_agreement: 0.77,
       low_agreement: false,
     },

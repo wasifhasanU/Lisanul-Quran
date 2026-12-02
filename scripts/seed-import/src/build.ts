@@ -75,6 +75,12 @@ export interface SeedWord {
   /** Share of occurrences that agreed on the chosen meaning, 0..1. */
   meaning_en_agreement: number | null;
   meaning_bn_agreement: number | null;
+  /**
+   * Share that agreed on the transliteration. A low figure usually means the
+   * word carries a different case ending in each verse — قَوْم comes out as
+   * qawmun, qawmin or qawma — so the sheet shows it for an expert to settle.
+   */
+  translit_en_agreement: number | null;
   /** True when either language's meaning fell under AGREEMENT_THRESHOLD. */
   low_agreement: boolean;
 }
@@ -200,6 +206,9 @@ export function buildDataset(): Dataset {
           : null,
       meaning_en_agreement: enConsensus.meaning ? round(enConsensus.agreement) : null,
       meaning_bn_agreement: bnConsensus.meaning ? round(bnConsensus.agreement) : null,
+      translit_en_agreement: translitConsensus.meaning
+        ? round(translitConsensus.agreement)
+        : null,
       low_agreement: lowAgreement,
     };
   };

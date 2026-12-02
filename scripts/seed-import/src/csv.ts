@@ -27,6 +27,7 @@ const COLUMNS: Array<[string, (w: SeedWord) => string]> = [
   ['quran_count', (w) => String(w.quran_count)],
   ['meaning_agreement_bn', (w) => percent(w.meaning_bn_agreement)],
   ['meaning_agreement_en', (w) => percent(w.meaning_en_agreement)],
+  ['translit_agreement_en', (w) => percent(w.translit_en_agreement)],
   ['needs_expert_check', (w) => (w.low_agreement ? 'YES — occurrences disagreed' : '')],
   ['example_surah', (w) => (w.example ? String(w.example.surah) : '')],
   ['example_ayah', (w) => (w.example ? String(w.example.ayah) : '')],
