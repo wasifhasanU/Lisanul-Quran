@@ -1,3 +1,4 @@
+import type { WordType } from '@lisanul/shared';
 import type { Language } from './data/types.ts';
 
 /**
@@ -37,6 +38,35 @@ export const APP_NAME: Record<Language, string> = {
   en: 'Lisanul Quran',
 };
 
+/**
+ * What each kind of word is called.
+ *
+ * Grammatical terms, not content: these are the names Bangla grammar gives the
+ * parts of speech, the same words a Bangladeshi learner met at school. The
+ * classification itself comes from the corpus, never from us.
+ */
+const WORD_TYPE_NAMES: Record<Language, Record<WordType, string>> = {
+  bn: {
+    noun: 'বিশেষ্য',
+    verb: 'ক্রিয়া',
+    particle: 'অব্যয়',
+    pronoun: 'সর্বনাম',
+    other: 'অন্যান্য',
+  },
+  en: {
+    noun: 'noun',
+    verb: 'verb',
+    particle: 'particle',
+    pronoun: 'pronoun',
+    other: 'other',
+  },
+};
+
+/** The word's kind, in the learner's language. */
+export function wordTypeLabel(type: WordType, language: Language): string {
+  return WORD_TYPE_NAMES[language][type] ?? WORD_TYPE_NAMES.en[type] ?? type;
+}
+
 /** The three daily goals, described rather than just numbered. */
 export interface GoalCopy {
   minutes: string;
@@ -60,6 +90,8 @@ interface Copy {
   wordOf: (position: string, total: string) => string;
   gotIt: string;
   previousWord: string;
+  /** Introduces the form standing in the example when it is not the card's. */
+  hereForm: string;
   /** Empty states. */
   noWordsTitle: string;
   noWordsBody: string;
@@ -86,6 +118,7 @@ const BN: Copy = {
   wordOf: (position, total) => `শব্দ ${position} / ${total}`,
   gotIt: 'বুঝেছি',
   previousWord: 'আগের শব্দে ফিরে যান',
+  hereForm: 'এখানে:',
 
   noWordsTitle: 'এখনই শেখার মতো কোনো শব্দ নেই।',
   noWordsBody: 'বিশেষজ্ঞরা শব্দ প্রকাশ করলেই সেগুলো এখানে দেখতে পাবেন।',
@@ -112,6 +145,7 @@ const EN: Copy = {
   wordOf: (position, total) => `Word ${position} of ${total}`,
   gotIt: 'Got it',
   previousWord: 'Back to the previous word',
+  hereForm: 'Here:',
 
   noWordsTitle: 'No words to learn just yet.',
   noWordsBody: 'As soon as the experts publish words, they will appear here.',

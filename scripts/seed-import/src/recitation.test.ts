@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { chooseRecitation, recitationWarning, withoutCaseEnding } from './recitation.ts';
+import { chooseRecitation, recitationWarning } from './recitation.ts';
 import type { Occurrence } from './example.ts';
 import type { Ayah } from './parse/tanzil.ts';
 
 /**
  * Choosing where a word is recited from.
+ *
+ * The rule for comparing written forms lives in @lisanul/shared/arabic and is
+ * tested there; what is tested here is which occurrence gets chosen.
  *
  * None of the Arabic below is Quranic text. The words are ordinary Arabic
  * dictionary words with their vowel marks moved about on purpose, standing in
@@ -36,27 +39,6 @@ const at = (surah: number, ayah: number, word: number, isWholeWord = true): Occu
   ayah,
   word,
   isWholeWord,
-});
-
-describe('withoutCaseEnding', () => {
-  it('drops the ending a sentence put on the last letter', () => {
-    expect(withoutCaseEnding(BOOK_NOMINATIVE)).toBe(BOOK);
-    expect(withoutCaseEnding(BOOK_GENITIVE)).toBe(BOOK);
-  });
-
-  it('leaves a word that has no final mark alone', () => {
-    expect(withoutCaseEnding(BOOK)).toBe(BOOK);
-  });
-
-  it('keeps shadda, which belongs to the word and not to the sentence', () => {
-    // أَنَّ and أَن are two words. Dropping the shadda would merge them.
-    expect(withoutCaseEnding('أَنَّ')).toBe('أَنَّ');
-  });
-
-  it('never drops a letter, only marks', () => {
-    expect(withoutCaseEnding(WROTE)).toBe('كَتَب');
-    expect(withoutCaseEnding('كِتَابًا')).toBe('كِتَابًا'); // ends in a letter, alef
-  });
 });
 
 describe('chooseRecitation', () => {

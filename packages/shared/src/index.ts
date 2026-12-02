@@ -1,3 +1,4 @@
+export * from './arabic.js';
 export * from './attributions.js';
 export * from './constants.js';
 export * from './types.js';

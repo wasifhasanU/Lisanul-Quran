@@ -2,7 +2,8 @@ import { Fragment } from 'react';
 import { motion } from 'motion/react';
 import type { Surah } from '@lisanul/shared';
 import { citeAyah } from '../domain/citation.ts';
-import { digits } from '../copy.ts';
+import { ayahTokens, unexpectedForm } from '../domain/example.ts';
+import { copy, digits, wordTypeLabel } from '../copy.ts';
 import type { LearnerWord, Language } from '../data/types.ts';
 import { meaningIn, transliterationFor } from '../data/types.ts';
 import { AudioButton } from './AudioButton.tsx';
@@ -36,6 +37,10 @@ export function WordCard({
   const meaning = meaningIn(word, language);
   const translit = transliterationFor(word, language);
   const example = word.examples[0];
+  // The Quran does not write every word the way a dictionary does. When the
+  // ayah shows another form of it, the card says which, so the highlighted
+  // word is not taken for the word being taught.
+  const otherForm = unexpectedForm(word);
 
   return (
     <article className="card p-6 text-center">
@@ -64,8 +69,12 @@ export function WordCard({
       )}
 
       <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-[11px] text-muted">
-        <span className="inline-flex min-h-[1.75rem] items-center rounded-full bg-green-soft px-2.5 font-medium">
-          {word.word_type}
+        <span
+          lang={language}
+          className="inline-flex min-h-[1.75rem] items-center rounded-full bg-green-soft px-2.5 font-medium"
+          data-testid="word-type-chip"
+        >
+          {wordTypeLabel(word.word_type, language)}
         </span>
         {word.root && (
           // The root is Arabic in a chip of Latin text. At the chip's own size
@@ -99,6 +108,14 @@ export function WordCard({
             text={example.arabic_text}
             highlightIndex={highlightInExample ? (example.word_position ?? 0) - 1 : -1}
           />
+          {otherForm && (
+            <p className="mt-2 text-[11px] text-muted" data-testid="example-form-note">
+              <span lang={language}>{copy(language).hereForm}</span>{' '}
+              <span lang="ar" dir="rtl" className="font-quran text-sm">
+                {otherForm}
+              </span>
+            </p>
+          )}
           {(language === 'bn' ? example.translation_bn : example.translation_en) && (
             <p lang={language} className="mt-3 text-sm leading-relaxed text-ink/80">
               {language === 'bn' ? example.translation_bn : example.translation_en}
@@ -115,7 +132,7 @@ export function WordCard({
 
 /** Renders an ayah, optionally lifting one word out of it. */
 export function AyahLine({ text, highlightIndex }: { text: string; highlightIndex: number }) {
-  const tokens = text.split(/\s+/).filter(Boolean);
+  const tokens = ayahTokens(text);
   return (
     <p lang="ar" dir="rtl" className="font-quran text-2xl leading-[2.1]">
       {tokens.map((token, index) => (

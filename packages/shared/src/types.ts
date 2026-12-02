@@ -1,3 +1,4 @@
+import type { FormMatch } from './arabic.js';
 import type { LEVEL_KINDS, LOCALES, USER_ROLES, WORD_STATUSES, WORD_TYPES } from './constants.js';
 
 export type UserRole = (typeof USER_ROLES)[number];
@@ -48,13 +49,12 @@ export interface Unit {
 export type WordSources = Record<string, string>;
 
 /**
- * How closely the recording matches the word on the card.
- *
- * `case-ending` is the same word with the ending its verse gave it (قَوْمٌ for
- * قَوْم); `closest` means no verse writes the word the way the card does, so a
- * learner hears something else and an expert has to settle it.
+ * How closely the recording matches the word on the card: the same three tiers
+ * the rest of the app compares written forms with (see arabic.ts). `closest`
+ * means no verse writes the word the way the card does, so a learner hears
+ * something else and an expert has to settle it.
  */
-export type AudioMatch = 'exact' | 'case-ending' | 'closest';
+export type AudioMatch = FormMatch;
 
 export interface Word {
   id: Uuid;

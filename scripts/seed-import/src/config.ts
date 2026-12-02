@@ -11,8 +11,15 @@ export const OUT_DIR = path.join(ROOT, 'out');
 export const DATASET_FILE = path.join(OUT_DIR, 'seed-words.json');
 export const CSV_FILE = path.join(OUT_DIR, 'seed-words-review.csv');
 
-/** How many standalone words Level 1 holds. */
-export const WORD_COUNT = 100;
+/**
+ * How many standalone words the taught level holds.
+ *
+ * Raised from 100 to 500 once the first hundred were verified end to end. The
+ * words are taken in frequency order, so the first hundred are unchanged and
+ * the next four hundred continue down the same list; a learner who has already
+ * started simply finds the path longer.
+ */
+export const WORD_COUNT = 500;
 
 /**
  * How many attached prefixes and suffixes come in as unpublished building

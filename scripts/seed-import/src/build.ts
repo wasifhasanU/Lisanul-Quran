@@ -1,5 +1,11 @@
 import fs from 'node:fs';
-import { buckwalterToArabic, hasHarakat, looksFullyVowelled } from './buckwalter.ts';
+import type { FormMatch } from '@lisanul/shared/arabic';
+import {
+  buckwalterToArabic,
+  hasHarakat,
+  looksFullyVowelled,
+  withoutHomographIndex,
+} from './buckwalter.ts';
 import {
   BUILDING_BLOCK_COUNT,
   DATASET_FILE,
@@ -22,7 +28,7 @@ import { loadCorpus } from './parse/corpus.ts';
 import { loadQulWordTranslations } from './parse/qul.ts';
 import { loadSurahNames, type SeedSurah } from './parse/surahs.ts';
 import { loadTanzil } from './parse/tanzil.ts';
-import { chooseRecitation, recitationWarning, type FormMatch } from './recitation.ts';
+import { chooseRecitation, recitationWarning } from './recitation.ts';
 import { stamp } from './sources.ts';
 import type { WordTypeName } from './parse/corpus.ts';
 
@@ -38,6 +44,8 @@ export interface SeedExample {
   word_position: number;
   arabic_text: string;
   surface_form: string;
+  /** How the form standing in the ayah compares with the word on the card. */
+  form_match: FormMatch;
   translation_bn: string | null;
   translation_en: string | null;
   translation_source: string | null;
@@ -150,9 +158,9 @@ export function buildDataset(): Dataset {
 
   /** Builds one word record from a corpus entry. */
   const makeWord = (entry: Entry, index: number, set: WordSet): SeedWord => {
-    const arabic = buckwalterToArabic(entry.buckwalter);
-    const root = entry.root ? buckwalterToArabic(entry.root) : null;
-    const example = chooseExample(entry.occurrences, ayahs);
+    const arabic = buckwalterToArabic(withoutHomographIndex(entry.buckwalter));
+    const root = entry.root ? buckwalterToArabic(withoutHomographIndex(entry.root)) : null;
+    const example = chooseExample(arabic, entry.occurrences, ayahs);
 
     // Audio is looked up at its own position, not the example's: قَالَ is
     // taught with a verse that writes يَقُولُ, and that is what would play.
@@ -188,7 +196,12 @@ export function buildDataset(): Dataset {
     if (translitConsensus.meaning) {
       sources.translit_en = describe(stamp('qulTranslitEn'), translitConsensus);
     }
-    if (example) sources.example = `${stamp('tanzil')} — ${example.surah}:${example.ayah}`;
+    if (example) {
+      sources.example =
+        `${stamp('tanzil')} — ${example.surah}:${example.ayah}, word ${example.wordPosition}, ` +
+        `written ${example.surfaceForm} (${example.match} match for the card's ${arabic}); ` +
+        'chosen for showing this word, then for being short and well known';
+    }
     if (recitation) {
       sources.audio_reference =
         `${stamp('corpus')} / ${stamp('tanzil')} — ${recitation.surah}:${recitation.ayah} ` +
@@ -368,7 +381,14 @@ function asVariant(
  * one leaves the field empty and the card shows the Arabic alone.
  */
 function describeExample(
-  example: { surah: number; ayah: number; wordPosition: number; text: string; surfaceForm: string },
+  example: {
+    surah: number;
+    ayah: number;
+    wordPosition: number;
+    text: string;
+    surfaceForm: string;
+    match: FormMatch;
+  },
   ayahEn: { translations: Map<string, string> },
   ayahBn: { translations: Map<string, string> },
 ): SeedExample {
@@ -386,6 +406,7 @@ function describeExample(
     word_position: example.wordPosition,
     arabic_text: example.text,
     surface_form: example.surfaceForm,
+    form_match: example.match,
     translation_bn: translationBn,
     translation_en: translationEn,
     translation_source: used.length > 0 ? used.join(' / ') : null,
@@ -443,6 +464,13 @@ export function summarise(dataset: Dataset): string[] {
       `${empty(level1, (w) => w.audio)} with no verse to read from`,
   );
   lines.push('  audio files stored: 0 (re-hosting not permitted; streamed at play)');
+  const exampleShows = (words: SeedWord[], match: FormMatch) =>
+    words.filter((w) => w.example?.form_match === match).length;
+  lines.push(
+    `  example shows the card's word: ${exampleShows(level1, 'exact')} exactly, ` +
+      `${exampleShows(level1, 'case-ending')} with a different case ending, ` +
+      `${exampleShows(level1, 'closest')} only in another form (the card says so)`,
+  );
   lines.push(
     `  flagged, meaning agreement under ${Math.round(AGREEMENT_THRESHOLD * 100)}%: ` +
       `${level1.filter((w) => w.low_agreement).length}`,

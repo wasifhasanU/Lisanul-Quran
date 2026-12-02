@@ -33,6 +33,76 @@ export interface ImportResult {
   retired: string[];
 }
 
+/**
+ * How many times a single request is tried before the import gives up.
+ *
+ * An import of several hundred words is several hundred requests, and over
+ * that many a connection will occasionally drop — one `fetch failed` halfway
+ * through should not cost the whole run. Only the request is repeated; every
+ * write here is an upsert or a delete-then-insert for one word, so repeating
+ * one writes the same row again rather than a second row.
+ */
+const ATTEMPTS = 5;
+const BACKOFF_MS = 1_000;
+
+/**
+ * A connection that dropped, rather than a database that said no.
+ *
+ * supabase-js does not throw when the request never reaches the server, or
+ * when something between here and the database answers instead of it: it hands
+ * back the same `{ error }` shape PostgREST uses. Across hundreds of requests
+ * this import has seen both — a dropped connection, and Cloudflare's own error
+ * page in place of a reply.
+ *
+ * The thing that tells the two apart is the code. PostgREST gives every
+ * refusal one: a constraint violation, an unknown column, a policy that said
+ * no. Those would answer the same however often they were asked. An error with
+ * no code did not come from the database, so it is worth asking again.
+ */
+function looksTransient(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const { code } = error as { code?: string };
+  return !code;
+}
+
+async function withRetry<T>(what: string, work: () => PromiseLike<T>): Promise<T> {
+  let last = 'no attempt was made';
+
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+    let result: T | undefined;
+    try {
+      // Supabase's builders are thenables rather than promises, so each call
+      // is awaited here instead of being passed around unresolved.
+      result = await work();
+      const error = (result as { error?: unknown }).error;
+      if (!looksTransient(error)) return result;
+      last = (error as { message?: string }).message ?? 'the connection failed';
+    } catch (thrown) {
+      last = thrown instanceof Error ? thrown.message : String(thrown);
+    }
+
+    if (attempt === ATTEMPTS) break;
+    await new Promise((resolve) => setTimeout(resolve, BACKOFF_MS * attempt));
+    console.log(`  ${what} failed (${last}) — attempt ${attempt + 1} of ${ATTEMPTS}`);
+  }
+
+  throw new Error(`${what}: ${last}`);
+}
+
+/** Splits a list into batches, so one request carries many rows. */
+function inBatches<T>(items: readonly T[], size: number): T[][] {
+  const batches: T[][] = [];
+  for (let i = 0; i < items.length; i += size) batches.push(items.slice(i, i + size));
+  return batches;
+}
+
+/**
+ * How many rows go in one request. Small enough that a batch is a quick
+ * request — a hundred ayahs of Arabic in one insert is a large body, and a
+ * slow request is the one that gets cut off.
+ */
+const BATCH_SIZE = 50;
+
 function client(): SupabaseClient {
   const { url, secretKey } = readDbConfig();
   return createClient(url, secretKey, {
@@ -196,10 +266,9 @@ export async function importDataset(dataset: Dataset): Promise<ImportResult> {
   const existing = new Map<string, string>();
   for (let i = 0; i < keys.length; i += 50) {
     const batch = keys.slice(i, i + 50);
-    const { data, error } = await db
-      .from('words')
-      .select('id, sources')
-      .in('sources->>import_key', batch);
+    const { data, error } = await withRetry('looking up existing words', () =>
+      db.from('words').select('id, sources').in('sources->>import_key', batch),
+    );
     if (error) throw new Error(`looking up existing words: ${error.message}`);
     for (const row of data ?? []) {
       const key = (row.sources as Record<string, string> | null)?.import_key;
@@ -211,46 +280,64 @@ export async function importDataset(dataset: Dataset): Promise<ImportResult> {
   let updated = 0;
   const wordIds = new Map<string, string>();
 
+  let done = 0;
   for (const word of dataset.words) {
+    if (done > 0 && done % 100 === 0) console.log(`  ${done} of ${dataset.words.length} words…`);
+    done += 1;
     const unitId = units.get(`${word.set}:${word.unit_number}`);
     if (!unitId) throw new Error(`no unit for word ${word.import_key}`);
     const row = wordRow(word, unitId);
     const existingId = existing.get(word.import_key);
 
     if (existingId) {
-      const { error } = await db.from('words').update(row).eq('id', existingId);
+      const { error } = await withRetry(`updating ${word.import_key}`, () =>
+        db.from('words').update(row).eq('id', existingId),
+      );
       if (error) throw new Error(`updating ${word.import_key}: ${error.message}`);
       wordIds.set(word.import_key, existingId);
       updated += 1;
     } else {
-      const { data, error } = await db.from('words').insert(row).select('id').single();
+      const { data, error } = await withRetry(`inserting ${word.import_key}`, () =>
+        db.from('words').insert(row).select('id').single(),
+      );
       if (error || !data) throw new Error(`inserting ${word.import_key}: ${error?.message}`);
       wordIds.set(word.import_key, data.id as string);
       inserted += 1;
     }
   }
 
-  // Examples are replaced wholesale, so a re-run cannot pile them up.
-  let examplesWritten = 0;
-  for (const word of dataset.words) {
-    const wordId = wordIds.get(word.import_key)!;
-    const { error: deleteError } = await db.from('word_examples').delete().eq('word_id', wordId);
-    if (deleteError) throw new Error(`clearing examples: ${deleteError.message}`);
+  // Examples are replaced wholesale, so a re-run cannot pile them up. They go
+  // a hundred at a time: a word-by-word import of five hundred words is well
+  // over a thousand requests, and over that many a connection will drop.
+  const exampleRows = dataset.words
+    .filter((word) => word.example)
+    .map((word) => ({
+      word_id: wordIds.get(word.import_key)!,
+      surah: word.example!.surah,
+      ayah: word.example!.ayah,
+      word_position: word.example!.word_position,
+      arabic_text: word.example!.arabic_text,
+      translation_bn: word.example!.translation_bn,
+      translation_en: word.example!.translation_en,
+      translation_source: word.example!.translation_source,
+    }));
 
-    if (!word.example) continue;
-    const { error } = await db.from('word_examples').insert({
-      word_id: wordId,
-      surah: word.example.surah,
-      ayah: word.example.ayah,
-      word_position: word.example.word_position,
-      arabic_text: word.example.arabic_text,
-      translation_bn: word.example.translation_bn,
-      translation_en: word.example.translation_en,
-      translation_source: word.example.translation_source,
-    });
-    if (error) throw new Error(`example for ${word.import_key}: ${error.message}`);
-    examplesWritten += 1;
+  console.log(`  writing ${exampleRows.length} examples…`);
+  for (const batch of inBatches([...wordIds.values()], BATCH_SIZE)) {
+    const { error } = await withRetry('clearing examples', () =>
+      db.from('word_examples').delete().in('word_id', batch),
+    );
+    if (error) throw new Error(`clearing examples: ${error.message}`);
   }
+
+  for (const batch of inBatches(exampleRows, BATCH_SIZE)) {
+    const { error } = await withRetry('writing examples', () =>
+      db.from('word_examples').insert(batch),
+    );
+    if (error) throw new Error(`writing examples: ${error.message}`);
+  }
+
+  const examplesWritten = exampleRows.length;
 
   const retired = await retireStaleWords(db, new Set(keys));
 

@@ -34,6 +34,7 @@ const COLUMNS: Array<[string, (w: SeedWord) => string]> = [
   ['example_word_position', (w) => (w.example ? String(w.example.word_position) : '')],
   ['example_arabic', (w) => w.example?.arabic_text ?? ''],
   ['example_surface_form', (w) => w.example?.surface_form ?? ''],
+  ['example_matches_card', (w) => w.example?.form_match ?? ''],
   ['example_translation_bn', (w) => w.example?.translation_bn ?? ''],
   ['example_translation_en', (w) => w.example?.translation_en ?? ''],
   // Where the recitation is read from. Not the example: see recitation.ts.

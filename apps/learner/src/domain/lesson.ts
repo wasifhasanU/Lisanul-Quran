@@ -1,5 +1,7 @@
+import { readsAsSameWord } from '@lisanul/shared';
 import type { LearnerWord, Language } from '../data/types.ts';
 import { meaningIn } from '../data/types.ts';
+import { ayahTokens } from './example.ts';
 import { isTeachable } from './teachable.ts';
 import { createRng, sample, seedFrom, shuffle, type Rng } from './shuffle.ts';
 
@@ -10,7 +12,8 @@ import { createRng, sample, seedFrom, shuffle, type Rng } from './shuffle.ts';
  *
  * An exercise is only generated when the data it needs actually exists. A word
  * with no meaning in the chosen language gets no meaning-based exercise; a word
- * with no example ayah gets no spot-the-word. Nothing is filled in to make an
+ * with no example ayah, or whose example writes it in another form, gets no
+ * spot-the-word. Nothing is filled in to make an
  * exercise possible (CLAUDE.md rule 1).
  *
  * Every question must have exactly one answer a learner can pick. Different
@@ -205,11 +208,17 @@ function buildSpotWord(word: LearnerWord, lessonId: string): SpotWordStep | null
   );
   if (!example || example.word_position === null) return null;
 
-  const tokens = example.arabic_text.split(/\s+/).filter(Boolean);
+  const tokens = ayahTokens(example.arabic_text);
   const answerIndex = example.word_position - 1;
   // If the recorded position is outside the ayah we have, the data disagrees
   // with itself — skip the exercise rather than pointing at the wrong word.
   if (answerIndex < 0 || answerIndex >= tokens.length) return null;
+
+  // And if the ayah writes the word in another form — آتَى standing there as
+  // يُؤْتِى — there is nothing here to find. The card explains the difference;
+  // an exercise cannot, and would be marking a learner wrong for reading it
+  // correctly. A case ending is no obstacle: that is the same word.
+  if (!readsAsSameWord(word.arabic, tokens[answerIndex]!)) return null;
 
   return {
     id: `${lessonId}:spot:${word.id}`,

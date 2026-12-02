@@ -1,3 +1,4 @@
+import { formMatch, withoutCaseEnding, type FormMatch } from '@lisanul/shared/arabic';
 import { skeleton } from './forms.ts';
 import type { Occurrence } from './example.ts';
 import type { Ayah } from './parse/tanzil.ts';
@@ -5,26 +6,22 @@ import type { Ayah } from './parse/tanzil.ts';
 /**
  * Where to find a recording of the word on the card.
  *
- * This is deliberately NOT the example ayah. The example is chosen to teach —
- * a short, familiar verse — and the word standing in that verse is usually
- * inflected: قَالَ is taught with 89:24, where the written word is يَقُولُ.
- * Playing that position plays "yaqūlu", so a learner hears a word that is not
- * the one in front of them.
+ * This is deliberately NOT the example ayah. The example is chosen to teach,
+ * and although it now prefers a verse that writes the word as the card does,
+ * it cannot always have one: for a word like عَبَدَ the nearest thing is
+ * نَعْبُدُ. Where the example falls back, playing its position would play a
+ * word the learner is not being taught, so the recitation is looked for
+ * separately and may come from another verse entirely.
  *
- * So the recitation is chosen on its own terms, by how the word is written:
- *
- *   1. an occurrence whose written word is exactly the card's Arabic;
- *   2. failing that, one that differs only in the final case vowel — قَوْمٌ
- *      and قَوْمٍ are the same word wearing the ending its sentence gave it;
- *   3. failing that, the closest form there is, flagged for an expert, because
- *      the learner will hear something other than what they are reading.
+ * So the recitation is chosen on its own terms, by how the word is written —
+ * exactly, then differing only in the final case vowel, then the closest form
+ * there is, which is flagged for an expert because the learner will hear
+ * something other than what they are reading. The three tiers are the shared
+ * ones in @lisanul/shared/arabic, which the example ayah is chosen by too.
  *
  * Nothing is transformed on the way through: the comparison works on copies and
  * the stored Arabic keeps every mark it came with (CLAUDE.md rule 3).
  */
-
-/** How well the recording matches the word on the card. */
-export type FormMatch = 'exact' | 'case-ending' | 'closest';
 
 export interface Recitation {
   surah: number;
@@ -33,33 +30,6 @@ export interface Recitation {
   /** The written word at that position, as the Quran text has it. */
   surfaceForm: string;
   match: FormMatch;
-}
-
-/**
- * The marks an Arabic word wears on its last letter because of its place in
- * the sentence: the three short vowels, their tanween forms, and sukun.
- *
- * Shadda is not here. It belongs to the word itself — أَنَّ and أَن are two
- * words, not one word twice — so dropping it would merge them.
- */
-function isCaseMark(codePoint: number): boolean {
-  return (
-    // tanween fath, tanween damm, tanween kasr, fatha, damma, kasra
-    (codePoint >= 0x064b && codePoint <= 0x0650) || codePoint === 0x0652 // sukun
-  );
-}
-
-/**
- * The word without the ending its sentence gave it, for comparison only.
- *
- * Only trailing marks go, and only marks: the letters are untouched, so this
- * can never turn one word into another by dropping a consonant.
- */
-export function withoutCaseEnding(arabic: string): string {
-  const characters = [...arabic];
-  let end = characters.length;
-  while (end > 0 && isCaseMark(characters[end - 1]!.codePointAt(0) ?? 0)) end -= 1;
-  return characters.slice(0, end).join('');
 }
 
 /**
@@ -76,13 +46,6 @@ function distanceFrom(cardArabic: string, surfaceForm: string): number {
   const core = withoutCaseEnding(cardArabic);
   const contains = surfaceForm.includes(core) ? 0 : 100;
   return contains + Math.abs(skeleton(surfaceForm).length - skeleton(cardArabic).length);
-}
-
-/** Which of the three tiers a written word falls into for this card. */
-function tierOf(cardArabic: string, surfaceForm: string): FormMatch {
-  if (surfaceForm === cardArabic) return 'exact';
-  if (withoutCaseEnding(surfaceForm) === withoutCaseEnding(cardArabic)) return 'case-ending';
-  return 'closest';
 }
 
 const TIER_ORDER: Record<FormMatch, number> = { exact: 0, 'case-ending': 1, closest: 2 };
@@ -105,7 +68,7 @@ export function chooseRecitation(
       const ayah = ayahs.get(`${occurrence.surah}:${occurrence.ayah}`);
       const surfaceForm = ayah?.words[occurrence.word - 1];
       if (!surfaceForm) return null;
-      return { occurrence, surfaceForm, tier: tierOf(cardArabic, surfaceForm) };
+      return { occurrence, surfaceForm, tier: formMatch(cardArabic, surfaceForm) };
     })
     .filter((candidate): candidate is NonNullable<typeof candidate> => candidate !== null);
 

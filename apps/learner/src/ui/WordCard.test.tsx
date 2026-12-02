@@ -150,3 +150,53 @@ describe('the example ayah', () => {
     expect(screen.getByTestId('ayah-citation').textContent).toBe('Al-Ikhlas 112:2');
   });
 });
+
+describe('the word-type chip', () => {
+  it('names the kind of word in English', () => {
+    render(<WordCard word={word({ word_type: 'verb' })} language="en" showTransliteration />);
+    expect(screen.getByTestId('word-type-chip').textContent).toBe('verb');
+  });
+
+  it('names it in Bangla for a Bangla learner', () => {
+    const { unmount } = render(
+      <WordCard word={word({ word_type: 'verb' })} language="bn" showTransliteration />,
+    );
+    expect(screen.getByTestId('word-type-chip').textContent).toBe('ক্রিয়া');
+    unmount();
+
+    render(<WordCard word={word({ word_type: 'particle' })} language="bn" showTransliteration />);
+    // No Latin word is left on a Bangla card.
+    expect(screen.getByTestId('word-type-chip').textContent).toBe('অব্যয়');
+  });
+});
+
+describe('when the ayah writes the word in another form', () => {
+  // The marker word تَجْرِبَة, bare, with a case ending, and as a plural.
+  const CARD = 'تَجْرِبَة';
+  const shown = (text: string) =>
+    word({ arabic: CARD, examples: [{ ...example, arabic_text: text, word_position: 1 }] });
+
+  it('says which form is standing there', () => {
+    render(<WordCard word={shown('تَجَارِب وَاحِد')} language="en" showTransliteration />);
+    const note = screen.getByTestId('example-form-note');
+    expect(note.textContent).toContain('Here:');
+    expect(note.textContent).toContain('تَجَارِب');
+    // The Arabic in the note is set in the Quran font, like all Arabic.
+    expect(note.querySelector('[lang="ar"]')?.className).toContain('font-quran');
+  });
+
+  it('says it in Bangla too', () => {
+    render(<WordCard word={shown('تَجَارِب وَاحِد')} language="bn" showTransliteration />);
+    expect(screen.getByTestId('example-form-note').textContent).toContain('এখানে:');
+  });
+
+  it('says nothing when the ayah writes the word as the card does', () => {
+    render(<WordCard word={shown(`${CARD} وَاحِد`)} language="en" showTransliteration />);
+    expect(screen.queryByTestId('example-form-note')).toBeNull();
+  });
+
+  it('says nothing about a final case vowel, which is the same word', () => {
+    render(<WordCard word={shown('تَجْرِبَةٌ وَاحِد')} language="en" showTransliteration />);
+    expect(screen.queryByTestId('example-form-note')).toBeNull();
+  });
+});

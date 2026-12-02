@@ -211,3 +211,53 @@ describe('stepping through the new-word cards', () => {
     expect(canReturnToPreviousWord(lesson, 1)).toBe(false);
   });
 });
+
+describe('the spot-the-word exercise', () => {
+  const CARD = 'تَجْرِبَة';
+  const example = (text: string) => ({
+    id: 'ex-1',
+    word_id: 'spot',
+    surah: 1,
+    ayah: 1,
+    word_position: 1,
+    arabic_text: text,
+    translation_bn: null,
+    translation_en: null,
+    translation_source: null,
+    created_at: '2026-12-03T00:00:00.000Z',
+    updated_at: '2026-12-03T00:00:00.000Z',
+  });
+
+  const lessonFor = (text: string) => {
+    const spotted = word({
+      id: 'spot',
+      arabic: CARD,
+      meaning_en: 'an experiment',
+      examples: [example(text)],
+    });
+    return buildLesson({
+      id: 'spot-lesson',
+      unitNumber: 1,
+      lessonNumber: 1,
+      words: [spotted],
+      pool: [spotted],
+      language: 'en',
+    });
+  };
+
+  const hasSpot = (lesson: Lesson) => lesson.steps.some((step) => step.kind === 'spot-word');
+
+  it('asks for a word the ayah really writes', () => {
+    expect(hasSpot(lessonFor(`${CARD} وَاحِد`))).toBe(true);
+  });
+
+  it('asks it too when only the final vowel differs', () => {
+    expect(hasSpot(lessonFor('تَجْرِبَةٌ وَاحِد'))).toBe(true);
+  });
+
+  it('asks nothing when the ayah writes another form of the word', () => {
+    // There is no تَجْرِبَة to find in this ayah; marking a learner wrong for
+    // reading it correctly would be the app's fault, not theirs.
+    expect(hasSpot(lessonFor('تَجَارِب وَاحِد'))).toBe(false);
+  });
+});

@@ -96,6 +96,23 @@ export class BuckwalterError extends Error {
   }
 }
 
+/**
+ * A corpus lemma without the number that tells two homographs apart.
+ *
+ * The corpus writes `EaAd2` for the tribe عَاد (root Ewd) and `EaAd` for the
+ * participle عَاد (root Edw): the same letters, two different words, so the
+ * annotation numbers the second one. The digit is an index into the corpus's
+ * own lemma list, not a letter, and it is dropped before decoding — but never
+ * from the lemma itself, which stays the word's identity so the two never
+ * merge into one card.
+ *
+ * Only a trailing run of digits goes. A digit anywhere else is not a homograph
+ * index and still reaches the decoder, which refuses it.
+ */
+export function withoutHomographIndex(lemma: string): string {
+  return lemma.replace(/[0-9]+$/, '');
+}
+
 /** Decodes Buckwalter to Arabic script. Throws on anything unmapped. */
 export function buckwalterToArabic(input: string): string {
   let out = '';
