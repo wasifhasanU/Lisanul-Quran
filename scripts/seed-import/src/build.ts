@@ -25,6 +25,7 @@ import {
   type Consensus,
 } from './meanings.ts';
 import { loadAyahTranslations } from './parse/ayah.ts';
+import { loadAgreedMeanings } from './parse/corpus-dictionary.ts';
 import { loadCorpus } from './parse/corpus.ts';
 import { loadQulWordTranslations } from './parse/qul.ts';
 import { loadSurahNames, type SeedSurah } from './parse/surahs.ts';
@@ -185,6 +186,15 @@ export function buildDataset(): Dataset {
   const surahNames = loadSurahNames();
   notes.push(`Surah names: ${surahNames.detail}`);
 
+  // Where the vote's winner disagrees with the Corpus dictionary and the
+  // source itself offers a gloss the Corpus agrees with, that gloss is taken
+  // instead. The decision is recorded word by word in data/, with the Corpus
+  // gloss that settled it; see parse/corpus-dictionary.ts.
+  const agreed = loadAgreedMeanings();
+  notes.push(`Corpus cross-check: ${agreed.detail}`);
+  let agreedApplied = 0;
+  let agreedStale = 0;
+
   const all = countVocabulary(segments);
 
   /** Builds one word record from a corpus entry. */
@@ -213,6 +223,20 @@ export function buildDataset(): Dataset {
       arabic,
     );
 
+    // A gloss the Corpus agreed with, where one was recorded for this word.
+    const importKey = `${IMPORT_VERSION}:${entry.key}`;
+    const chosen = agreed.byWord.get(importKey);
+    const chosenIsStillOffered =
+      chosen !== undefined && enConsensus.candidates.some((c) => c.meaning === chosen.meaning_en);
+    if (chosen !== undefined) {
+      if (chosenIsStillOffered) agreedApplied += 1;
+      else agreedStale += 1;
+    }
+    const meaningEn = chosenIsStillOffered ? chosen.meaning_en : enConsensus.meaning;
+    const meaningEnVotes = chosenIsStillOffered
+      ? (enConsensus.candidates.find((c) => c.meaning === chosen.meaning_en)?.votes ?? 0)
+      : enConsensus.agreeing;
+
     const partOfWordOnly = !entry.everWholeWord;
 
     const sources: Record<string, string> = {
@@ -222,7 +246,13 @@ export function buildDataset(): Dataset {
       quran_count: `${stamp('corpus')} — counted across all ${segments.length} segments`,
     };
     if (root) sources.root = `${stamp('corpus')} — ROOT ${entry.root}`;
-    if (enConsensus.meaning) sources.meaning_en = describe(stamp('qulWbwEn'), enConsensus);
+    if (meaningEn) {
+      sources.meaning_en = chosenIsStillOffered
+        ? `${describe(stamp('qulWbwEn'), enConsensus)}; of those glosses, "${meaningEn}" ` +
+          `(${meaningEnVotes}) was taken because the Quranic Arabic Corpus dictionary gives ` +
+          `"${chosen.corpus_gloss}" (${chosen.corpus_source})`
+        : describe(stamp('qulWbwEn'), enConsensus);
+    }
     if (bnConsensus.meaning) sources.meaning_bn = describe(stamp('qulWbwBn'), bnConsensus);
     // A transliteration is only taken from the word as the card writes it. A
     // meaning borrowed from another form still tells a learner what the word
@@ -286,7 +316,7 @@ export function buildDataset(): Dataset {
       root,
       word_type: entry.wordType,
       meaning_bn: bnConsensus.meaning,
-      meaning_en: enConsensus.meaning,
+      meaning_en: meaningEn,
       // No source transliterates into Bangla script, so translit_bn stays
       // empty and the app shows the English transliteration to everyone. The
       // alternative would be transliterating by hand, which rule 1 forbids.
@@ -310,7 +340,9 @@ export function buildDataset(): Dataset {
         : !looksFullyVowelled(arabic)
           ? 'Lemma looks only partly vowelled — please check.'
           : null,
-      meaning_en_agreement: enConsensus.meaning ? round(enConsensus.agreement) : null,
+      meaning_en_agreement: meaningEn
+        ? round(enConsensus.considered > 0 ? meaningEnVotes / enConsensus.considered : 0)
+        : null,
       meaning_bn_agreement: bnConsensus.meaning ? round(bnConsensus.agreement) : null,
       from_card_form: fromCardForm,
       translit_en_agreement: translit ? round(translitConsensus.agreement) : null,
@@ -366,6 +398,12 @@ export function buildDataset(): Dataset {
     .slice(0, BUILDING_BLOCK_COUNT)
     .map((entry, index) => makeWord(entry, index, 'building-blocks'));
 
+  notes.push(
+    `Corpus-agreed meanings applied: ${agreedApplied}` +
+      (agreedStale > 0
+        ? `; ${agreedStale} ignored because the source no longer offers that gloss`
+        : ''),
+  );
   notes.push(
     `Level 1: ${level1.length} standalone words, published. ` +
       `Skipped ${skippedNoMeaning} with no meaning in both languages; ` +

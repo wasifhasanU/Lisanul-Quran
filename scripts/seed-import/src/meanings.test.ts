@@ -183,11 +183,40 @@ describe('consensus meaning', () => {
     // Shorter gloss wins a tie.
     expect(build().meaning).toBe('ox');
   });
+
+  it('keeps every gloss the source gave, commonest first', () => {
+    // The winner is only the first of them; a caller that has a reason to
+    // prefer another — the Corpus naming a different meaning — needs to see
+    // what else the source said.
+    const translations = new Map([
+      ['1:1:1', 'he said'],
+      ['1:2:1', 'he said'],
+      ['1:3:1', 'said'],
+    ]);
+    const ayahs = ayahMap([
+      [1, 1, 'قَالَ'],
+      [1, 2, 'قَالَ'],
+      [1, 3, 'قَالَ'],
+    ]);
+    const result = consensusMeaning(
+      [occurrence(1, 1, 1), occurrence(1, 2, 1), occurrence(1, 3, 1)],
+      translations,
+      ayahs,
+      'قَالَ',
+    );
+
+    expect(result.meaning).toBe('he said');
+    expect(result.candidates).toEqual([
+      { meaning: 'he said', votes: 2 },
+      { meaning: 'said', votes: 1 },
+    ]);
+  });
 });
 
 describe('flagging disagreement', () => {
   const make = (agreement: number): Consensus => ({
     meaning: 'x',
+    candidates: [{ meaning: 'x', votes: agreement * 10 }],
     considered: 10,
     agreeing: agreement * 10,
     agreement,

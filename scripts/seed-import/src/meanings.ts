@@ -126,9 +126,21 @@ export function sameWrittenWord(a: string, b: string): boolean {
   return withoutFinalVowel(spelling(a)) === withoutFinalVowel(spelling(b));
 }
 
+/** One of the glosses the source gave, and how many occurrences gave it. */
+export interface Candidate {
+  meaning: string;
+  votes: number;
+}
+
 export interface Consensus {
   /** The gloss most occurrences gave, or null when no source had one. */
   meaning: string | null;
+  /**
+   * Every gloss the source gave for these occurrences, commonest first. The
+   * winner is the first of them; the rest are what else the source said, which
+   * is what lets a caller take a different one for a reason it can state.
+   */
+  candidates: Candidate[];
   /** How many occurrences were counted. */
   considered: number;
   /** How many gave the winning gloss. */
@@ -146,6 +158,7 @@ export interface Consensus {
 
 export const EMPTY_CONSENSUS: Consensus = {
   meaning: null,
+  candidates: [],
   considered: 0,
   agreeing: 0,
   agreement: 0,
@@ -200,12 +213,14 @@ export function consensusMeaning(
 
   // Most votes wins; ties break on the shorter gloss, which is usually the
   // plainer one, and then alphabetically so a rebuild gives the same answer.
-  const [meaning, agreeing] = [...votes.entries()].sort(
-    (a, b) => b[1] - a[1] || a[0].length - b[0].length || a[0].localeCompare(b[0]),
-  )[0]!;
+  const ranked = [...votes.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].length - b[0].length || a[0].localeCompare(b[0]))
+    .map(([meaning, count]) => ({ meaning, votes: count }));
+  const [{ meaning, votes: agreeing }] = ranked as [Candidate, ...Candidate[]];
 
   return {
     meaning,
+    candidates: ranked,
     considered,
     agreeing,
     agreement: agreeing / considered,

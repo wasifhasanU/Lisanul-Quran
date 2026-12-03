@@ -1,0 +1,30 @@
+{
+  "note": "Where our word-by-word source offers several glosses for a word and the one the vote picked disagrees with the Quranic Arabic Corpus dictionary, this records which of the source's own glosses the Corpus agrees with. Every meaning here is QUL's wording, taken from an occurrence written exactly as the card writes the word; nothing in this file is written by us (CLAUDE.md rule 1). The import ignores an entry whose meaning is no longer among that word's own-form glosses, so a changed source cannot be overridden by a stale decision.",
+  "corpus": "Quranic Arabic Corpus, morphology and dictionary, corpus.quran.com (Kais Dukes, GPL). Read on 2026-12-03; its glosses are quoted here only to say why a choice was made.",
+  "words": {
+    "seed-v1:lemma:>axoraja:V": {
+      "arabic": "أَخْرَجَ",
+      "meaning_en": "brings forth",
+      "corpus_gloss": "to bring forth, to drive out",
+      "corpus_source": "https://corpus.quran.com/qurandictionary.jsp?q=xrj"
+    },
+    "seed-v1:lemma:>afolaHa:V": {
+      "arabic": "أَفْلَحَ",
+      "meaning_en": "he succeeds",
+      "corpus_gloss": "to succeed",
+      "corpus_source": "https://corpus.quran.com/qurandictionary.jsp?q=flH"
+    },
+    "seed-v1:lemma:*ahaba:V": {
+      "arabic": "ذَهَبَ",
+      "meaning_en": "gone away",
+      "corpus_gloss": "to go, to take away",
+      "corpus_source": "https://corpus.quran.com/qurandictionary.jsp?q=*hb"
+    },
+    "seed-v1:lemma:kataba:V": {
+      "arabic": "كَتَبَ",
+      "meaning_en": "ordained",
+      "corpus_gloss": "to write, to prescribe, to ordain",
+      "corpus_source": "https://corpus.quran.com/qurandictionary.jsp?q=ktb"
+    }
+  }
+}
