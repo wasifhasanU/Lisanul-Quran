@@ -24,6 +24,7 @@ const COLUMNS: Array<[string, (w: SeedWord) => string]> = [
   ['meaning_en', (w) => w.meaning_en ?? ''],
   ['translit_bn', (w) => w.translit_bn ?? ''],
   ['translit_en', (w) => w.translit_en ?? ''],
+  ['meaning_from', (w) => (w.from_card_form ? "the card's own form" : 'its other forms')],
   ['quran_count', (w) => String(w.quran_count)],
   ['meaning_agreement_bn', (w) => percent(w.meaning_bn_agreement)],
   ['meaning_agreement_en', (w) => percent(w.meaning_en_agreement)],

@@ -32,6 +32,7 @@ const dataset: Dataset = {
       translit_en_agreement: 0.71,
       meaning_bn_agreement: 0.77,
       low_agreement: false,
+      from_card_form: true,
     },
   ],
 };

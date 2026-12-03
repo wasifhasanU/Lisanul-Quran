@@ -106,6 +106,13 @@ export interface SeedWord {
   audio: SeedAudio | null;
   /** Set when the lemma looks unvowelled — flagged for experts in the sheet. */
   harakat_warning: string | null;
+  /**
+   * True when the gloss came from occurrences written exactly as the card
+   * writes the word. False means the Quran never writes it that way, so the
+   * meaning is borrowed from the word's other forms and no transliteration is
+   * taken at all.
+   */
+  from_card_form: boolean;
   /** Share of occurrences that agreed on the chosen meaning, 0..1. */
   meaning_en_agreement: number | null;
   meaning_bn_agreement: number | null;
@@ -217,9 +224,13 @@ export function buildDataset(): Dataset {
     if (root) sources.root = `${stamp('corpus')} — ROOT ${entry.root}`;
     if (enConsensus.meaning) sources.meaning_en = describe(stamp('qulWbwEn'), enConsensus);
     if (bnConsensus.meaning) sources.meaning_bn = describe(stamp('qulWbwBn'), bnConsensus);
-    if (translitConsensus.meaning) {
-      sources.translit_en = describe(stamp('qulTranslitEn'), translitConsensus);
-    }
+    // A transliteration is only taken from the word as the card writes it. A
+    // meaning borrowed from another form still tells a learner what the word
+    // means; a pronunciation borrowed from another form is a different word
+    // spoken aloud — قَتَلَ read as "qutila" — so it is left for an expert.
+    const fromCardForm = translitConsensus.fromLemmaForm;
+    const translit = fromCardForm ? translitConsensus.meaning : null;
+    if (translit) sources.translit_en = describe(stamp('qulTranslitEn'), translitConsensus);
     if (example) {
       sources.example =
         `${stamp('tanzil')} — ${example.surah}:${example.ayah}, word ${example.wordPosition}, ` +
@@ -246,6 +257,15 @@ export function buildDataset(): Dataset {
     }
     const audioWarning = recitation ? recitationWarning(arabic, recitation) : null;
     if (audioWarning) notesForExpert.push(audioWarning);
+    if (!fromCardForm && entry.everWholeWord) {
+      notesForExpert.push(
+        `No verse writes this word as ${arabic}, so its meaning is the commonest ` +
+          'gloss across the forms that do appear, and no transliteration has been ' +
+          'taken: a pronunciation borrowed from another form would be a different ' +
+          'word said aloud. Please confirm the dictionary form and supply how it ' +
+          'is pronounced.',
+      );
+    }
     if (lowAgreement) {
       notesForExpert.push(
         `Occurrences disagreed on the meaning (English ${percent(enConsensus)}, ` +
@@ -271,7 +291,7 @@ export function buildDataset(): Dataset {
       // empty and the app shows the English transliteration to everyone. The
       // alternative would be transliterating by hand, which rule 1 forbids.
       translit_bn: null,
-      translit_en: translitConsensus.meaning,
+      translit_en: translit,
       quran_count: entry.count,
       expert_note: notesForExpert.length > 0 ? notesForExpert.join(' ') : null,
       sources,
@@ -292,7 +312,8 @@ export function buildDataset(): Dataset {
           : null,
       meaning_en_agreement: enConsensus.meaning ? round(enConsensus.agreement) : null,
       meaning_bn_agreement: bnConsensus.meaning ? round(bnConsensus.agreement) : null,
-      translit_en_agreement: translitConsensus.meaning ? round(translitConsensus.agreement) : null,
+      from_card_form: fromCardForm,
+      translit_en_agreement: translit ? round(translitConsensus.agreement) : null,
       low_agreement: lowAgreement,
     };
   };
@@ -488,7 +509,14 @@ export function summarise(dataset: Dataset): string[] {
   lines.push(`  meaning_en empty:  ${empty(level1, (w) => w.meaning_en)}`);
   lines.push(`  root empty:        ${empty(level1, (w) => w.root)}`);
   lines.push(`  example empty:     ${empty(level1, (w) => w.example)}`);
-  lines.push(`  translit_en empty: ${empty(level1, (w) => w.translit_en)}`);
+  lines.push(
+    `  translit_en empty: ${empty(level1, (w) => w.translit_en)} ` +
+      '(no verse writes those words as the card does)',
+  );
+  lines.push(
+    `  meaning taken from the word's own form: ${level1.filter((w) => w.from_card_form).length}, ` +
+      `from its other forms: ${level1.filter((w) => !w.from_card_form).length}`,
+  );
   lines.push(`  translit_bn empty: ${level1.length} (no Bangla source exists)`);
   lines.push(
     `  example translation empty: bn ${empty(level1, (w) => w.example?.translation_bn)}, ` +

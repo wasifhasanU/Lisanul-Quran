@@ -3,7 +3,7 @@ import {
   AGREEMENT_THRESHOLD,
   consensusMeaning,
   needsExpertEye,
-  sameSkeleton,
+  sameWrittenWord,
   stripBracketed,
   type Consensus,
 } from './meanings.ts';
@@ -41,13 +41,38 @@ describe('stripping bracketed additions', () => {
 });
 
 describe('comparing Arabic forms', () => {
-  it('ignores harakat when asking whether two forms are the same word', () => {
-    expect(sameSkeleton('قَالَ', 'قال')).toBe(true);
-    expect(sameSkeleton('رَبِّ', 'رب')).toBe(true);
+  it('keeps the vowels inside a word, which decide which word it is', () => {
+    // The passive قُتِلَ is not the active قَتَلَ, and letting it vote put
+    // "qutila" on a card reading قَتَلَ.
+    expect(sameWrittenWord('قَتَلَ', 'قُتِلَ')).toBe(false);
+    expect(sameWrittenWord('كَتَبَ', 'كُتِبَ')).toBe(false);
+    expect(sameWrittenWord('قَالَ', 'قُلْ')).toBe(false);
   });
 
-  it('still tells different words apart', () => {
-    expect(sameSkeleton('قَالَ', 'قُلْ')).toBe(false);
+  it('sets the ending aside, which grammar decides', () => {
+    expect(sameWrittenWord('كِتَاب', 'كِتَابٌ')).toBe(true);
+    expect(sameWrittenWord('كِتَاب', 'كِتَابًا')).toBe(true);
+    expect(sameWrittenWord('قَتَلَ', 'قَتَلَ')).toBe(true);
+  });
+
+  it('keeps the shadda, wherever the vowel is written around it', () => {
+    // Decomposed, رَبِّ ends ب ِ ّ — the vowel before the shadda — so a rule
+    // that looked only at the last character would never match رَبّ.
+    expect(sameWrittenWord('رَبّ', 'رَبِّ')).toBe(true);
+    expect(sameWrittenWord('كُلّ', 'كُلُّ')).toBe(true);
+    expect(sameWrittenWord('أَن', 'أَنَّ')).toBe(false);
+  });
+
+  it('sets the spelling of the script aside, but never a vowel', () => {
+    // Alef wasla, the superscript alef, and the recitation marks.
+    expect(sameWrittenWord('ٱلَّذِى', 'الَّذِى')).toBe(true);
+    expect(sameWrittenWord('كِتَٰب', 'كِتَاب')).toBe(true);
+    expect(sameWrittenWord('ذَنب', 'ذَنۢب')).toBe(true);
+    expect(sameWrittenWord('مِن', 'مَن')).toBe(false);
+  });
+
+  it('is not fooled by how آ happens to be encoded', () => {
+    expect(sameWrittenWord('آتَى', 'آتَى'.normalize('NFD'))).toBe(true);
   });
 });
 

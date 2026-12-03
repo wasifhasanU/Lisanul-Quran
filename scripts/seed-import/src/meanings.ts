@@ -46,18 +46,84 @@ export function stripBracketed(text: string): string {
   return unwrapped.length > 0 ? unwrapped : text.trim();
 }
 
-/** Arabic combining marks, stripped for COMPARISON only — never for storage. */
-const COMBINING = /[ً-ٰٟۖ-ۭـ]/g;
+/**
+ * Marks that say how a word is recited rather than which word it is: the
+ * Quranic annotation range, and tatweel, which only stretches the line.
+ *
+ * Written as code points rather than a character class: a class of combining
+ * marks is unreadable in an editor and easy to get wrong.
+ */
+function isRecitationMark(codePoint: number): boolean {
+  return codePoint === 0x0640 || (codePoint >= 0x06d6 && codePoint <= 0x06ed);
+}
+
+/** Alef, however it is written: plain, wasla, or the superscript one. */
+function isAlef(codePoint: number): boolean {
+  return codePoint === 0x0671 || codePoint === 0x0670;
+}
 
 /**
- * Compares two Arabic strings ignoring diacritics.
+ * One spelling for a word, so that two spellings of the same word agree.
  *
- * Used only to ask "is this occurrence the lemma's own form?" The stored text
- * is never altered — stripping harakat is forbidden (CLAUDE.md rule 3) and
- * this touches a copy made for the comparison.
+ * Decomposed first, so آ written as a single character and as alef + madda
+ * come out alike; then the recitation marks go, and the two alefs that are
+ * really alef — wasla (ٱ) and the superscript one (ٰ) — are written plainly.
+ * Not one vowel is touched: telling the vowels apart is the whole point.
+ *
+ * Nothing here is ever stored. The comparison works on a copy and the text
+ * keeps every mark it came with (CLAUDE.md rule 3).
  */
-export function sameSkeleton(a: string, b: string): boolean {
-  return a.replace(COMBINING, '') === b.replace(COMBINING, '');
+function spelling(arabic: string): string {
+  let out = '';
+  for (const character of arabic.normalize('NFD')) {
+    const code = character.codePointAt(0) ?? 0;
+    if (isRecitationMark(code)) continue;
+    out += isAlef(code) ? '\u0627' : character;
+  }
+  return out;
+}
+
+/**
+ * The word without the vowel its sentence put on the last letter.
+ *
+ * A noun wears a different ending in every sentence — كِتَابٌ, كِتَابٍ,
+ * كِتَابًا are one word — so the ending cannot be allowed to split it. What
+ * must not be dropped is the shadda, which belongs to the word itself.
+ *
+ * The final marks are taken as a cluster rather than one character at a time,
+ * because decomposing puts the vowel before the shadda: رَبِّ ends ب ِ ّ, so
+ * looking only at the last character finds the shadda and stops, and رَبّ
+ * would never match its own form in the Quran.
+ */
+function withoutFinalVowel(arabic: string): string {
+  let word = arabic;
+  for (;;) {
+    // An accusative written on its carrying alef: لَيْلًا is لَيْل.
+    const carried = /\u064b[\u0627\u0649]$/u.exec(word);
+    if (carried) {
+      word = word.slice(0, carried.index);
+      continue;
+    }
+    const cluster = /[\u064b-\u0652]+$/u.exec(word);
+    if (!cluster) return word;
+    const shadda = [...cluster[0]].filter((mark) => mark === '\u0651').join('');
+    const next = word.slice(0, cluster.index) + shadda;
+    if (next === word) return word;
+    word = next;
+  }
+}
+
+/**
+ * Is this occurrence the word the card teaches, vowel for vowel?
+ *
+ * The comparison this replaced ignored every mark, so قُتِلَ ("was killed")
+ * answered yes for قَتَلَ ("he killed") and, being the commoner of the two,
+ * won the vote and put its pronunciation on the card. The vowels inside a word
+ * are what tell an active verb from a passive one, so they have to match; only
+ * the ending, which grammar decides, and the orthography above are set aside.
+ */
+export function sameWrittenWord(a: string, b: string): boolean {
+  return withoutFinalVowel(spelling(a)) === withoutFinalVowel(spelling(b));
 }
 
 export interface Consensus {
@@ -69,7 +135,12 @@ export interface Consensus {
   agreeing: number;
   /** agreeing / considered, 0 when nothing was counted. */
   agreement: number;
-  /** True when the occurrences used were the lemma's own written form. */
+  /**
+   * True when the occurrences that voted were written exactly as the card
+   * writes the word. False means the Quran never writes it that way and the
+   * gloss comes from its other forms — which is worth knowing, and worth
+   * saying to an expert.
+   */
   fromLemmaForm: boolean;
 }
 
@@ -84,10 +155,16 @@ export const EMPTY_CONSENSUS: Consensus = {
 /**
  * The most common gloss across a lemma's complete-word occurrences.
  *
- * Occurrences written exactly as the lemma is written are preferred: for قَالَ
- * that keeps "he said" from being outvoted by the inflected forms around it.
- * When no occurrence matches the lemma's form, all complete-word occurrences
- * are used instead, and `fromLemmaForm` says which happened.
+ * Occurrences written exactly as the lemma is written — vowels and all — are
+ * preferred: for قَالَ that keeps "he said" from being outvoted by the
+ * inflected forms around it, and for قَتَلَ it keeps the passive قُتِلَ out
+ * of the vote entirely.
+ *
+ * When no occurrence is written that way, all complete-word occurrences are
+ * used instead and `fromLemmaForm` is false. The caller decides what that is
+ * good enough for: a meaning drawn from another form of the word still tells a
+ * learner what the word means, while a pronunciation drawn from another form
+ * is simply the wrong word spoken aloud.
  */
 export function consensusMeaning(
   occurrences: readonly Occurrence[],
@@ -101,7 +178,7 @@ export function consensusMeaning(
   const matchesLemma = wholeWord.filter((occurrence) => {
     const ayah = ayahs.get(`${occurrence.surah}:${occurrence.ayah}`);
     const surface = ayah?.words[occurrence.word - 1];
-    return surface !== undefined && sameSkeleton(surface, lemmaArabic);
+    return surface !== undefined && sameWrittenWord(surface, lemmaArabic);
   });
 
   const fromLemmaForm = matchesLemma.length > 0;
