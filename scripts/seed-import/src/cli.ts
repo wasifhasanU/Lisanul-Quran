@@ -56,10 +56,17 @@ async function run(command: string): Promise<void> {
       const result = await importDataset(dataset);
       console.log(
         `  inserted ${result.inserted}, updated ${result.updated}, ` +
+          (result.leftAlone > 0 ? `${result.leftAlone} left entirely to their experts, ` : '') +
           `${result.levelIds.size} levels, ${result.unitsCreated} units` +
           (result.unitsRemoved > 0 ? ` (${result.unitsRemoved} emptied ones removed)` : '') +
           `, ${result.examplesWritten} examples, ${result.surahsWritten} surah names`,
       );
+      if (result.protectedWords > 0) {
+        console.log(
+          `  ${result.protectedFields} field(s) across ${result.protectedWords} word(s) were ` +
+            'left as an expert left them',
+        );
+      }
       if (result.retired.length > 0) {
         console.log(
           `  unpublished ${result.retired.length} word(s) this import no longer produces: ` +

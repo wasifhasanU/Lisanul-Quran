@@ -1,5 +1,12 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { COURSE_LEVELS } from '@lisanul/shared/course';
+import {
+  editedByHand,
+  protectedFields,
+  withoutProtected,
+  type HistoryRow,
+  type WordState,
+} from './expert-edits.ts';
 import { IMPORT_VERSION, readDbConfig, UNIT_SIZE } from './config.ts';
 import { stamp } from './sources.ts';
 import type { Dataset, SeedWord } from './build.ts';
@@ -27,6 +34,11 @@ export interface ImportResult {
   unitsRemoved: number;
   inserted: number;
   updated: number;
+  /** Words every field of which now belongs to an expert. */
+  leftAlone: number;
+  /** Words where at least one field was left as an expert left it. */
+  protectedWords: number;
+  protectedFields: number;
   examplesWritten: number;
   /**
    * Rows this import created on an earlier run but no longer produces — for
@@ -273,10 +285,13 @@ function wordRow(word: SeedWord, unitId: string) {
     audio_form: word.audio?.surface_form ?? null,
     audio_match: word.audio?.match ?? null,
     expert_note: word.expert_note,
-    // Level 1 goes live so lessons have content; building blocks stay draft
-    // until an expert writes their meanings. Neither is marked as checked.
+    // The taught words go live so lessons have content; building blocks stay
+    // draft until an expert writes their meanings.
+    //
+    // `expert_reviewed` and `subject_confirmed` are deliberately absent: they
+    // are an expert's to set, and a re-import that wrote them would undo a
+    // review. They are set once, on insert, below.
     status: word.status,
-    expert_reviewed: false,
     sources: word.sources,
   };
 }
@@ -312,23 +327,39 @@ export async function importDataset(dataset: Dataset): Promise<ImportResult> {
     unitCount += created.size;
   }
 
-  // Which import keys are already in the database?
+  // Which import keys are already in the database, and what state are they in?
   const keys = dataset.words.map((w) => w.import_key);
   const existing = new Map<string, string>();
+  const state = new Map<string, WordState>();
   for (let i = 0; i < keys.length; i += 50) {
     const batch = keys.slice(i, i + 50);
     const { data, error } = await withRetry('looking up existing words', () =>
-      db.from('words').select('id, sources').in('sources->>import_key', batch),
+      db
+        .from('words')
+        .select('id, sources, expert_reviewed, subject_confirmed')
+        .in('sources->>import_key', batch),
     );
     if (error) throw new Error(`looking up existing words: ${error.message}`);
     for (const row of data ?? []) {
       const key = (row.sources as Record<string, string> | null)?.import_key;
-      if (key) existing.set(key, row.id as string);
+      if (!key) continue;
+      existing.set(key, row.id as string);
+      state.set(row.id as string, {
+        expert_reviewed: row.expert_reviewed as boolean | null,
+        subject_confirmed: row.subject_confirmed as boolean | null,
+      });
     }
   }
 
+  // What has been changed by hand since the last import. Nothing a person
+  // edited is written over — see expert-edits.ts for the whole rule.
+  const edited = await loadExpertEdits(db, [...existing.values()]);
+
   let inserted = 0;
   let updated = 0;
+  let leftAlone = 0;
+  let protectedWords = 0;
+  let protectedFieldCount = 0;
   const wordIds = new Map<string, string>();
 
   let done = 0;
@@ -341,15 +372,35 @@ export async function importDataset(dataset: Dataset): Promise<ImportResult> {
     const existingId = existing.get(word.import_key);
 
     if (existingId) {
-      const { error } = await withRetry(`updating ${word.import_key}`, () =>
-        db.from('words').update(row).eq('id', existingId),
+      const keep = protectedFields(
+        state.get(existingId) ?? {},
+        edited.get(existingId) ?? new Set(),
       );
-      if (error) throw new Error(`updating ${word.import_key}: ${error.message}`);
-      wordIds.set(word.import_key, existingId);
-      updated += 1;
+      const mine = withoutProtected(row, keep);
+      if (keep.size > 0) {
+        protectedWords += 1;
+        protectedFieldCount += keep.size;
+      }
+
+      if (Object.keys(mine).length === 0) {
+        // Everything about this word is an expert's now.
+        wordIds.set(word.import_key, existingId);
+        leftAlone += 1;
+      } else {
+        const { error } = await withRetry(`updating ${word.import_key}`, () =>
+          db.from('words').update(mine).eq('id', existingId),
+        );
+        if (error) throw new Error(`updating ${word.import_key}: ${error.message}`);
+        wordIds.set(word.import_key, existingId);
+        updated += 1;
+      }
     } else {
       const { data, error } = await withRetry(`inserting ${word.import_key}`, () =>
-        db.from('words').insert(row).select('id').single(),
+        db
+          .from('words')
+          .insert({ ...row, expert_reviewed: false, subject_confirmed: false })
+          .select('id')
+          .single(),
       );
       if (error || !data) throw new Error(`inserting ${word.import_key}: ${error?.message}`);
       wordIds.set(word.import_key, data.id as string);
@@ -400,12 +451,43 @@ export async function importDataset(dataset: Dataset): Promise<ImportResult> {
     unitsRemoved,
     inserted,
     updated,
+    leftAlone,
+    protectedWords,
+    protectedFields: protectedFieldCount,
     examplesWritten,
     retired,
   };
 }
 
 export { UNIT_SIZE };
+
+/**
+ * Every change a person has made to these words, read from the audit trail.
+ *
+ * The trail records `auth.uid()`, which is null for the import's own writes,
+ * so a row with an author is a person's edit. Read in batches because the
+ * trail grows with every save.
+ */
+async function loadExpertEdits(
+  db: SupabaseClient,
+  wordIds: readonly string[],
+): Promise<Map<string, Set<string>>> {
+  const history: HistoryRow[] = [];
+
+  for (const batch of inBatches(wordIds, BATCH_SIZE)) {
+    const { data, error } = await withRetry('reading the audit trail', () =>
+      db
+        .from('word_history')
+        .select('word_id, changed_by, old_row, new_row')
+        .in('word_id', batch)
+        .not('changed_by', 'is', null),
+    );
+    if (error) throw new Error(`reading the audit trail: ${error.message}`);
+    history.push(...((data ?? []) as HistoryRow[]));
+  }
+
+  return editedByHand(history);
+}
 
 /**
  * Clears away units that an earlier shape of the course left behind.
