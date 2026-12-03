@@ -44,6 +44,18 @@ function fixtureWord(index: number): LearnerWord {
     audio_form: null,
     audio_match: null,
     quran_count: 100 - index,
+    subject: 'everyday',
+    subject_source: 'suggested',
+    subject_confirmed: false,
+    placement: {
+      levelNumber: 1,
+      levelName: { bn: 'স্তর ১', en: 'Level 1' },
+      unitNumber: Math.floor((index - 1) / 10) + 1,
+      unitName: {
+        bn: `ইউনিট ${Math.floor((index - 1) / 10) + 1}`,
+        en: `Unit ${Math.floor((index - 1) / 10) + 1}`,
+      },
+    },
     expert_note: null,
     status: 'published',
     expert_reviewed: false,

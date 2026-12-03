@@ -1,0 +1,125 @@
+{
+  "note": "Subjects taken from the Quranic Arabic Corpus ontology rather than suggested from a meaning. A word appears here only when its own meaning and the concept's name agree, so a shared spelling alone — مَلَك \"an Angel\" against the concept King — is not enough. The classification is the Corpus's own, quoted to show where the subject came from; the import still stores it unconfirmed for an expert to settle.",
+  "read_on": "2026-12-03",
+  "words": {
+    "seed-v1:lemma:$ajarap:N": {
+      "arabic": "شَجَرَة",
+      "subject": "nature",
+      "concept": "Tree",
+      "classification": "Living Creation > Organic Object > Biological Organism > Plant > Tree",
+      "source": "https://corpus.quran.com/concept.jsp?id=tree"
+    },
+    "seed-v1:lemma:$amos:N": {
+      "arabic": "شَمْس",
+      "subject": "nature",
+      "concept": "Sun",
+      "classification": "Astronomical Body > Sun",
+      "source": "https://corpus.quran.com/concept.jsp?id=sun"
+    },
+    "seed-v1:lemma:<iboraAhiym:PN": {
+      "arabic": "إِبْرَاهِيم",
+      "subject": "people",
+      "concept": "Ibrahim",
+      "classification": "Living Creation > Sentient Creation > Human > Prophet > Ibrahim",
+      "source": "https://corpus.quran.com/concept.jsp?id=ibrahim"
+    },
+    "seed-v1:lemma:<isoraA}iyl:PN": {
+      "arabic": "إِسْرَائِيل",
+      "subject": "people",
+      "concept": "Israel",
+      "classification": "Living Creation > Sentient Creation > Human > Prophet > Israel",
+      "source": "https://corpus.quran.com/concept.jsp?id=israel"
+    },
+    "seed-v1:lemma:>aroD:N": {
+      "arabic": "أَرْض",
+      "subject": "nature",
+      "concept": "Earth",
+      "classification": "Astronomical Body > Earth",
+      "source": "https://corpus.quran.com/concept.jsp?id=earth"
+    },
+    "seed-v1:lemma:A^dam:PN": {
+      "arabic": "آدَم",
+      "subject": "people",
+      "concept": "Adam",
+      "classification": "Living Creation > Sentient Creation > Human > Prophet > Adam",
+      "source": "https://corpus.quran.com/concept.jsp?id=adam"
+    },
+    "seed-v1:lemma:EaAd2:PN": {
+      "arabic": "عَاد",
+      "subject": "people",
+      "concept": "Aad",
+      "classification": "Living Creation > Sentient Creation > Human > Historic People > Aad",
+      "source": "https://corpus.quran.com/concept.jsp?id=aad"
+    },
+    "seed-v1:lemma:Earo$:N": {
+      "arabic": "عَرْش",
+      "subject": "allah",
+      "concept": "Allah's Throne",
+      "classification": "Allah's Throne",
+      "source": "https://corpus.quran.com/concept.jsp?id=allah's-throne"
+    },
+    "seed-v1:lemma:jahan~am:PN": {
+      "arabic": "جَهَنَّم",
+      "subject": "akhirah",
+      "concept": "Hell",
+      "classification": "Location > Afterlife Location > Hell",
+      "source": "https://corpus.quran.com/concept.jsp?id=hell"
+    },
+    "seed-v1:lemma:luwT:PN": {
+      "arabic": "لُوط",
+      "subject": "people",
+      "concept": "Lut",
+      "classification": "Living Creation > Sentient Creation > Human > Prophet > Lut",
+      "source": "https://corpus.quran.com/concept.jsp?id=lut"
+    },
+    "seed-v1:lemma:maroyam:PN": {
+      "arabic": "مَرْيَم",
+      "subject": "people",
+      "concept": "Maryam",
+      "classification": "Living Creation > Sentient Creation > Human > Historic Person > Maryam",
+      "source": "https://corpus.quran.com/concept.jsp?id=maryam"
+    },
+    "seed-v1:lemma:muwsaY`:PN": {
+      "arabic": "مُوسَىٰ",
+      "subject": "people",
+      "concept": "Musa",
+      "classification": "Living Creation > Sentient Creation > Human > Messenger > Musa",
+      "source": "https://corpus.quran.com/concept.jsp?id=musa"
+    },
+    "seed-v1:lemma:nuwH:PN": {
+      "arabic": "نُوح",
+      "subject": "people",
+      "concept": "Nuh",
+      "classification": "Living Creation > Sentient Creation > Human > Prophet > Nuh",
+      "source": "https://corpus.quran.com/concept.jsp?id=nuh"
+    },
+    "seed-v1:lemma:qalob:N": {
+      "arabic": "قَلْب",
+      "subject": "body",
+      "concept": "Heart",
+      "classification": "Living Creation > Organic Object > Body Part > Heart",
+      "source": "https://corpus.quran.com/concept.jsp?id=heart"
+    },
+    "seed-v1:lemma:vamuwd:PN": {
+      "arabic": "ثَمُود",
+      "subject": "people",
+      "concept": "Thamud",
+      "classification": "Living Creation > Sentient Creation > Human > Historic People > Thamud",
+      "source": "https://corpus.quran.com/concept.jsp?id=thamud"
+    },
+    "seed-v1:lemma:yuwsuf:PN": {
+      "arabic": "يُوسُف",
+      "subject": "people",
+      "concept": "Yusuf",
+      "classification": "Living Creation > Sentient Creation > Human > Prophet > Yusuf",
+      "source": "https://corpus.quran.com/concept.jsp?id=yusuf"
+    },
+    "seed-v1:lemma:{ll~ah:PN": {
+      "arabic": "ٱللَّه",
+      "subject": "allah",
+      "concept": "Allah",
+      "classification": "Allah",
+      "source": "https://corpus.quran.com/concept.jsp?id=allah"
+    }
+  }
+}

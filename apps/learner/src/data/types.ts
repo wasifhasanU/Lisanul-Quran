@@ -1,9 +1,26 @@
 import type { Word, WordExample } from '@lisanul/shared';
 
+/**
+ * Where a word sits in the course, as the database has it.
+ *
+ * The path is drawn from these rather than worked out from a word's position
+ * in a list: an expert can move a word to another subject in the portal, and
+ * the app should follow without a release.
+ */
+export interface Placement {
+  levelNumber: number;
+  levelName: { bn: string; en: string };
+  unitNumber: number;
+  /** "Unit 3" in the graded levels, "Akhirah 1" in the subject groups. */
+  unitName: { bn: string; en: string };
+}
+
 /** A published word plus its examples, as the learner app uses it. */
 export interface LearnerWord extends Word {
   status: 'published';
   examples: WordExample[];
+  /** Null for a word whose level or unit could not be read. */
+  placement: Placement | null;
 }
 
 export type Language = 'bn' | 'en';

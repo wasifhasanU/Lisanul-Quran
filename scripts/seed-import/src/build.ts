@@ -1,6 +1,15 @@
 import fs from 'node:fs';
 import type { FormMatch } from '@lisanul/shared/arabic';
-import { sectionAt, sectionsFor, sectionStart } from '@lisanul/shared/course';
+import {
+  COURSE_LEVELS,
+  GROUP_SIZE,
+  groupName,
+  groupSizes,
+  LEVEL_2_VERBS,
+  SUBJECTS,
+  SUBJECTS_TO_FILL,
+  type SubjectSource,
+} from '@lisanul/shared/course';
 import {
   buckwalterToArabic,
   hasHarakat,
@@ -9,6 +18,7 @@ import {
 } from './buckwalter.ts';
 import {
   BUILDING_BLOCK_COUNT,
+  CANDIDATE_POOL,
   DATASET_FILE,
   IMPORT_VERSION,
   OUT_DIR,
@@ -16,7 +26,7 @@ import {
   WORD_COUNT,
 } from './config.ts';
 import { chooseExample } from './example.ts';
-import { wordIdentity } from './forms.ts';
+import { skeleton, wordIdentity } from './forms.ts';
 import { countVocabulary, type Entry } from './frequency.ts';
 import {
   AGREEMENT_THRESHOLD,
@@ -32,6 +42,7 @@ import { loadSurahNames, type SeedSurah } from './parse/surahs.ts';
 import { loadTanzil } from './parse/tanzil.ts';
 import { chooseRecitation, recitationWarning } from './recitation.ts';
 import { stamp } from './sources.ts';
+import { loadCorpusConcepts, subjectFor } from './subjects.ts';
 import type { WordTypeName } from './parse/corpus.ts';
 
 /**
@@ -83,11 +94,20 @@ export interface SeedWord {
   import_key: string;
   set: WordSet;
   /**
-   * The course section this word belongs to: a level or a group from the
-   * shared plan for taught words, and the set's own name for the two that
-   * arrive unpublished. It is the key the import makes a database level from.
+   * The level this word belongs to — level-1, level-2, level-3, or the name
+   * of one of the two sets that arrive unpublished. It is the key the import
+   * makes a database level from.
    */
   section: string;
+  /** What the unit inside that level is called, in both languages. */
+  unit_name_en: string;
+  unit_name_bn: string;
+  /**
+   * What the word is about, and where that came from. Always unconfirmed:
+   * an expert settles it in the portal.
+   */
+  subject: string;
+  subject_source: SubjectSource;
   /** Published for the taught words; the rest stay draft until an expert writes them. */
   status: 'published' | 'draft';
   sort_order: number;
@@ -134,23 +154,6 @@ export interface Dataset {
   /** The 114 surah names, so a card can cite "Al-Ikhlas 112:2". */
   surahs: SeedSurah[];
   notes: string[];
-}
-
-/** The levels and groups the taught words are divided into. */
-const SECTIONS = sectionsFor(WORD_COUNT);
-
-/**
- * Which section and unit a word belongs to.
- *
- * Taught words follow the shared course plan — a hundred in Level 1, fifty in
- * Level 2, then groups of twenty-five. The two unpublished sets are not part
- * of the course, so they keep plain units of ten for the portal's sake.
- */
-function placement(set: WordSet, index: number): { section: string; unit: number } {
-  if (set !== 'level-1') return { section: set, unit: Math.floor(index / UNIT_SIZE) + 1 };
-  const section = sectionAt(SECTIONS, index) ?? SECTIONS[SECTIONS.length - 1]!;
-  const start = sectionStart(SECTIONS, section.key);
-  return { section: section.key, unit: Math.floor((index - start) / section.unitSize) + 1 };
 }
 
 export function buildDataset(): Dataset {
@@ -303,15 +306,20 @@ export function buildDataset(): Dataset {
       );
     }
 
-    const where = placement(set, index);
-
     return {
       import_key: `${IMPORT_VERSION}:${entry.key}`,
       set,
-      section: where.section,
+      // Where it sits is decided once every candidate is known: for the
+      // taught words by composeCourse below, and for the other two sets by
+      // the plain units of ten they keep.
+      section: set === 'level-1' ? '' : set,
+      unit_name_en: '',
+      unit_name_bn: '',
+      subject: '',
+      subject_source: 'suggested',
       status: set === 'level-1' ? 'published' : 'draft',
       sort_order: index + 1,
-      unit_number: where.unit,
+      unit_number: set === 'level-1' ? 0 : Math.floor(index / UNIT_SIZE) + 1,
       arabic,
       root,
       word_type: entry.wordType,
@@ -350,22 +358,22 @@ export function buildDataset(): Dataset {
     };
   };
 
-  // --- Level 1: the most frequent words that stand on their own -------------
+  // --- the words we could teach, in frequency order ------------------------
   //
   // Only lemmas that appear somewhere as a complete written word can be
-  // taught, and only if a source gives a meaning in both languages. Candidates
-  // are taken in frequency order until there are a hundred, so Level 1 is
-  // entirely teachable rather than a hundred rows with gaps.
-  const level1: SeedWord[] = [];
+  // taught, and only if a source gives a meaning in both languages. More are
+  // gathered than the course publishes, so a subject that runs thin can be
+  // filled from further down the list rather than left half empty.
+  const pool: SeedWord[] = [];
   const keptByWriting = new Map<string, SeedWord>();
   const variants: SeedWord[] = [];
   let skippedNoMeaning = 0;
 
   for (const entry of all) {
-    if (level1.length >= WORD_COUNT) break;
+    if (pool.length >= CANDIDATE_POOL) break;
     if (!entry.everWholeWord) continue;
 
-    const candidate = makeWord(entry, level1.length, 'level-1');
+    const candidate = makeWord(entry, pool.length, 'level-1');
     if (!candidate.meaning_en || !candidate.meaning_bn) {
       skippedNoMeaning += 1;
       continue;
@@ -385,8 +393,12 @@ export function buildDataset(): Dataset {
     }
 
     keptByWriting.set(key, candidate);
-    level1.push(candidate);
+    pool.push(candidate);
   }
+
+  // Which words are taught, where they sit, and what they are about.
+  const course = composeCourse(pool);
+  const level1 = course.words;
 
   // --- Building blocks: the attached prefixes and suffixes -------------------
   //
@@ -405,10 +417,11 @@ export function buildDataset(): Dataset {
         : ''),
   );
   notes.push(
-    `Level 1: ${level1.length} standalone words, published. ` +
-      `Skipped ${skippedNoMeaning} with no meaning in both languages; ` +
+    `Candidates gathered: ${pool.length} standalone words with a meaning in both ` +
+      `languages. Skipped ${skippedNoMeaning} with a meaning missing; ` +
       `${variants.length} duplicate forms set aside for experts.`,
   );
+  notes.push(...course.notes);
   notes.push(`Building blocks: ${buildingBlocks.length} attached prefixes/suffixes, unpublished.`);
   notes.push(
     `Variant forms: ${variants.length} duplicates of a word already in Level 1, unpublished: ` +
@@ -427,6 +440,191 @@ export function buildDataset(): Dataset {
   fs.writeFileSync(DATASET_FILE, JSON.stringify(dataset, null, 2), 'utf8');
   return dataset;
 }
+
+/**
+ * Puts the taught words in their places.
+ *
+ * Level 1 opens with ٱللَّه and رَبّ and then runs the particles and pronouns
+ * alongside the core nouns, two streams merged so that neither bunches up: a
+ * lesson of five all-particles teaches nothing a learner can picture. Level 2
+ * is the commonest verbs with some basic nouns, merged the same way. What is
+ * left is Level 3, arranged by subject.
+ *
+ * Nothing here reads or changes a word's content. It decides which level and
+ * unit a word sits in, in what order, and what it is about — and the subject
+ * is always stored unconfirmed, for an expert to settle.
+ */
+function composeCourse(pool: SeedWord[]): { words: SeedWord[]; notes: string[] } {
+  const notes: string[] = [];
+  const concepts = loadCorpusConcepts();
+
+  for (const word of pool) {
+    const choice = subjectFor(word.import_key, word.meaning_en, concepts);
+    word.subject = choice.subject;
+    word.subject_source = choice.source;
+    word.sources.subject = choice.because;
+  }
+
+  const byFrequency = (a: SeedWord, b: SeedWord) =>
+    b.quran_count - a.quran_count || a.sort_order - b.sort_order;
+  const isType = (type: string) => (w: SeedWord) => w.word_type === type;
+
+  const levelOneSize = COURSE_LEVELS[0]!.size ?? 100;
+  const levelTwoSize = COURSE_LEVELS[1]!.size ?? 50;
+  const taughtPool = pool.slice(0, WORD_COUNT);
+
+  // The two words the course opens with, found by their letters so that the
+  // spelling of the alef cannot miss them.
+  const opener = ['ٱللَّه', 'رَبّ']
+    .map((arabic) => taughtPool.find((w) => skeleton(w.arabic) === skeleton(arabic)))
+    .filter((w): w is SeedWord => w !== undefined);
+  const openerKeys = new Set(opener.map((w) => w.import_key));
+
+  const unused = (w: SeedWord) => !openerKeys.has(w.import_key);
+  const functionWords = taughtPool
+    .filter((w) => (isType('particle')(w) || isType('pronoun')(w)) && unused(w))
+    .sort(byFrequency);
+  const nouns = taughtPool.filter((w) => isType('noun')(w) && unused(w)).sort(byFrequency);
+  const verbs = taughtPool.filter(isType('verb')).sort(byFrequency);
+
+  const levelOne = [
+    ...opener,
+    ...merge(
+      functionWords,
+      nouns.slice(0, Math.max(levelOneSize - opener.length - functionWords.length, 0)),
+    ),
+  ].slice(0, levelOneSize);
+
+  const inLevelOne = new Set(levelOne.map((w) => w.import_key));
+  const levelTwoVerbs = verbs.filter((w) => !inLevelOne.has(w.import_key)).slice(0, LEVEL_2_VERBS);
+  const levelTwoNouns = nouns
+    .filter((w) => !inLevelOne.has(w.import_key))
+    .slice(0, levelTwoSize - LEVEL_2_VERBS);
+  const levelTwo = merge(levelTwoVerbs, levelTwoNouns);
+
+  const placed = new Set([...levelOne, ...levelTwo].map((w) => w.import_key));
+  let levelThree = taughtPool.filter((w) => !placed.has(w.import_key));
+
+  // A subject with only a handful of words is filled from further down the
+  // frequency list, and the least frequent everyday words make way so the
+  // course stays the size it was.
+  const spare = pool.slice(WORD_COUNT);
+  const taken = new Set<string>();
+  const added: SeedWord[] = [];
+  const dropped: SeedWord[] = [];
+
+  for (const key of SUBJECTS_TO_FILL) {
+    const have = levelThree.filter((w) => w.subject === key).length;
+    if (have >= GROUP_SIZE) continue;
+    const extra = spare
+      .filter((w) => w.subject === key && !taken.has(w.import_key))
+      .sort(byFrequency)
+      .slice(0, GROUP_SIZE - have);
+    for (const word of extra) taken.add(word.import_key);
+    levelThree.push(...extra);
+    added.push(...extra);
+
+    const everyday = levelThree.filter((w) => w.subject === 'everyday').sort(byFrequency);
+    const giving = new Set(everyday.slice(-extra.length).map((w) => w.import_key));
+    dropped.push(...levelThree.filter((w) => giving.has(w.import_key)));
+    levelThree = levelThree.filter((w) => !giving.has(w.import_key));
+  }
+
+  // --- the groups ----------------------------------------------------------
+
+  let order = 0;
+  const place = (
+    word: SeedWord,
+    section: string,
+    unit: number,
+    names: { name_en: string; name_bn: string },
+  ) => {
+    word.section = section;
+    word.unit_number = unit;
+    word.unit_name_en = names.name_en;
+    word.unit_name_bn = names.name_bn;
+    word.sort_order = ++order;
+  };
+
+  const unitSizeOne = COURSE_LEVELS[0]!.unitSize ?? 10;
+  levelOne.forEach((word, index) => {
+    const unit = Math.floor(index / unitSizeOne) + 1;
+    place(word, 'level-1', unit, { name_en: `Unit ${unit}`, name_bn: `ইউনিট ${bangla(unit)}` });
+  });
+
+  const unitSizeTwo = COURSE_LEVELS[1]!.unitSize ?? 10;
+  levelTwo.forEach((word, index) => {
+    const unit = Math.floor(index / unitSizeTwo) + 1;
+    place(word, 'level-2', unit, { name_en: `Unit ${unit}`, name_bn: `ইউনিট ${bangla(unit)}` });
+  });
+
+  let unitNumber = 0;
+  const groupReport: string[] = [];
+  for (const subject of SUBJECTS) {
+    const mine = levelThree.filter((w) => w.subject === subject.key).sort(byFrequency);
+    if (mine.length === 0) continue;
+    const sizes = groupSizes(mine.length);
+    let cursor = 0;
+    sizes.forEach((size, index) => {
+      const names = groupName(subject, index + 1, sizes.length);
+      unitNumber += 1;
+      for (const word of mine.slice(cursor, cursor + size))
+        place(word, 'level-3', unitNumber, names);
+      cursor += size;
+    });
+    groupReport.push(`${subject.name_en}: ${mine.length} in ${sizes.join(' + ')}`);
+  }
+
+  const words = [...levelOne, ...levelTwo, ...levelThree].sort(
+    (a, b) => a.sort_order - b.sort_order,
+  );
+
+  const count = (list: SeedWord[], type: string) => list.filter(isType(type)).length;
+  notes.push(
+    `Level 1: ${levelOne.length} words — ${count(levelOne, 'particle') + count(levelOne, 'pronoun')} ` +
+      `particles and pronouns, ${count(levelOne, 'noun')} nouns, in units of ${unitSizeOne}.`,
+  );
+  notes.push(
+    `Level 2: ${levelTwo.length} words — ${count(levelTwo, 'verb')} verbs, ` +
+      `${count(levelTwo, 'noun')} nouns, in units of ${unitSizeTwo}.`,
+  );
+  notes.push(`Level 3: ${levelThree.length} words in ${unitNumber} subject groups.`);
+  for (const line of groupReport) notes.push(`  ${line}`);
+  notes.push(
+    `Subjects: ${words.filter((w) => w.subject_source === 'corpus').length} from the Corpus ` +
+      `ontology, ${words.filter((w) => w.subject_source === 'suggested').length} suggested from ` +
+      'the meaning. None is confirmed; an expert settles them in the portal.',
+  );
+  if (added.length > 0) {
+    notes.push(
+      `Brought in to fill thin subjects: ${added.length} — ${added.map((w) => w.arabic).join(' ')}`,
+    );
+    notes.push(
+      `Least frequent everyday words set aside to make room: ${dropped.length} — ` +
+        dropped.map((w) => w.arabic).join(' '),
+    );
+  }
+
+  return { words, notes };
+}
+
+/** Two lists merged so that neither bunches up and both run out together. */
+function merge(first: SeedWord[], second: SeedWord[]): SeedWord[] {
+  const out: SeedWord[] = [];
+  let a = 0;
+  let b = 0;
+  while (a < first.length || b < second.length) {
+    if (b >= second.length) out.push(first[a++]!);
+    else if (a >= first.length) out.push(second[b++]!);
+    else if (a / first.length <= b / second.length) out.push(first[a++]!);
+    else out.push(second[b++]!);
+  }
+  return out;
+}
+
+const BANGLA_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'] as const;
+const bangla = (value: number) =>
+  String(value).replace(/[0-9]/g, (digit) => BANGLA_DIGITS[Number(digit)]!);
 
 /**
  * A spelling variant of a word Level 1 already teaches.
@@ -530,14 +728,34 @@ export function summarise(dataset: Dataset): string[] {
     words.filter((w) => !pick(w)).length;
 
   lines.push('');
-  lines.push('Course sections:');
-  for (const section of SECTIONS) {
-    const mine = level1.filter((w) => w.section === section.key);
+  lines.push('The course:');
+  for (const level of COURSE_LEVELS) {
+    const mine = level1.filter((w) => w.section === level.key);
     if (mine.length === 0) continue;
-    const units = new Set(mine.map((w) => w.unit_number)).size;
+    const units = [...new Set(mine.map((w) => w.unit_number))];
     lines.push(
-      `  ${section.name_en.padEnd(11)} ${section.name_bn.padEnd(12)} ` +
-        `${String(mine.length).padStart(3)} words in ${units} unit(s)`,
+      `  ${level.name_en.padEnd(9)} ${level.name_bn.padEnd(10)} ` +
+        `${String(mine.length).padStart(3)} words in ${units.length} unit(s)`,
+    );
+    if (level.key !== 'level-3') continue;
+    for (const unit of units) {
+      const group = mine.filter((w) => w.unit_number === unit);
+      lines.push(
+        `      ${group[0]!.unit_name_en.padEnd(34)} ${group[0]!.unit_name_bn.padEnd(30)} ` +
+          `${String(group.length).padStart(2)}`,
+      );
+    }
+  }
+
+  lines.push('');
+  lines.push('Subjects:');
+  for (const subject of SUBJECTS) {
+    const mine = level1.filter((w) => w.subject === subject.key);
+    if (mine.length === 0) continue;
+    const corpus = mine.filter((w) => w.subject_source === 'corpus').length;
+    lines.push(
+      `  ${subject.name_en.padEnd(32)} ${String(mine.length).padStart(3)}` +
+        (corpus > 0 ? `  (${corpus} from the Corpus ontology)` : ''),
     );
   }
 

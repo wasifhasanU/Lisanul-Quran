@@ -20,12 +20,22 @@ import type { LearnerWord } from './types.ts';
  *     and the cache is what the app reads when the network is gone.
  */
 
+/**
+ * The word, its examples, and where it sits in the course.
+ *
+ * The unit and level come down with the word so the path can be drawn from
+ * what the experts arranged rather than from the order rows happen to arrive
+ * in. Both tables are readable by everyone — they are course structure, not
+ * content — and the published filter still applies to the words themselves.
+ */
 const SELECT =
   'id, unit_id, sort_order, arabic, root, word_type, meaning_bn, meaning_en, ' +
   'translit_bn, translit_en, audio_normal_path, audio_slow_path, ' +
   'audio_surah, audio_ayah, audio_word_position, audio_form, audio_match, quran_count, ' +
+  'subject, subject_source, subject_confirmed, ' +
   'expert_note, status, expert_reviewed, created_by, reviewed_by, published_at, ' +
-  'created_at, updated_at, sources, word_examples(*)';
+  'created_at, updated_at, sources, word_examples(*), ' +
+  'units(number, title_en, title_bn, sort_order, levels(number, name_en, name_bn, sort_order))';
 
 /**
  * How long to wait for the network before falling back to what is on the
@@ -125,12 +135,33 @@ function isPublished(word: LearnerWord): boolean {
   return word.status === LEARNER_VISIBLE_STATUS;
 }
 
-interface RawWord extends Omit<LearnerWord, 'examples'> {
+interface RawUnit {
+  number: number;
+  title_en: string;
+  title_bn: string;
+  levels?: { number: number; name_en: string; name_bn: string } | null;
+}
+
+interface RawWord extends Omit<LearnerWord, 'examples' | 'placement'> {
   word_examples?: LearnerWord['examples'] | null;
+  units?: RawUnit | null;
 }
 
 function toLearnerWord(row: unknown): LearnerWord {
   const raw = row as RawWord;
-  const { word_examples, ...word } = raw;
-  return { ...word, examples: word_examples ?? [] } as LearnerWord;
+  const { word_examples, units, ...word } = raw;
+  const level = units?.levels;
+  return {
+    ...word,
+    examples: word_examples ?? [],
+    placement:
+      units && level
+        ? {
+            levelNumber: level.number,
+            levelName: { bn: level.name_bn, en: level.name_en },
+            unitNumber: units.number,
+            unitName: { bn: units.title_bn, en: units.title_en },
+          }
+        : null,
+  } as LearnerWord;
 }

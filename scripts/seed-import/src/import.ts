@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { sectionsFor } from '@lisanul/shared/course';
+import { COURSE_LEVELS } from '@lisanul/shared/course';
 import { IMPORT_VERSION, readDbConfig, UNIT_SIZE } from './config.ts';
 import { stamp } from './sources.ts';
 import type { Dataset, SeedWord } from './build.ts';
@@ -163,18 +163,16 @@ const OUTSIDE_THE_COURSE: LevelRow[] = [
 /** Every level this import writes, in the order they are taught. */
 function levelRows(dataset: Dataset): LevelRow[] {
   const used = new Set(dataset.words.map((word) => word.section));
-  const fromPlan: LevelRow[] = sectionsFor(dataset.words.filter((w) => w.set === 'level-1').length)
-    .filter((section) => used.has(section.key))
-    .map((section) => ({
-      key: section.key,
-      number: section.number,
-      name_bn: section.name_bn,
-      name_en: section.name_en,
-      kind: section.kind === 'level' ? ('core' as const) : ('group' as const),
-      sort_order: section.number,
-    }));
+  const taught: LevelRow[] = COURSE_LEVELS.filter((level) => used.has(level.key)).map((level) => ({
+    key: level.key,
+    number: level.number,
+    name_bn: level.name_bn,
+    name_en: level.name_en,
+    kind: 'core' as const,
+    sort_order: level.number,
+  }));
 
-  return [...fromPlan, ...OUTSIDE_THE_COURSE.filter((level) => used.has(level.key))];
+  return [...taught, ...OUTSIDE_THE_COURSE.filter((level) => used.has(level.key))];
 }
 
 async function upsertLevels(db: SupabaseClient, dataset: Dataset): Promise<Map<string, string>> {
@@ -221,19 +219,25 @@ async function upsertSurahs(db: SupabaseClient, dataset: Dataset): Promise<numbe
   return rows.length;
 }
 
+interface UnitRow {
+  number: number;
+  title_en: string;
+  title_bn: string;
+}
+
 async function upsertUnits(
   db: SupabaseClient,
   levelId: string,
-  unitNumbers: number[],
+  units: UnitRow[],
 ): Promise<Map<number, string>> {
-  if (unitNumbers.length === 0) return new Map();
+  if (units.length === 0) return new Map();
 
-  const rows = unitNumbers.map((number) => ({
+  const rows = units.map((unit) => ({
     level_id: levelId,
-    number,
-    title_bn: `ইউনিট ${number}`,
-    title_en: `Unit ${number}`,
-    sort_order: number,
+    number: unit.number,
+    title_bn: unit.title_bn,
+    title_en: unit.title_en,
+    sort_order: unit.number,
   }));
 
   const { data, error } = await withRetry('units', () =>
@@ -256,6 +260,11 @@ function wordRow(word: SeedWord, unitId: string) {
     translit_bn: word.translit_bn,
     translit_en: word.translit_en,
     quran_count: word.quran_count,
+    // What the word is about. Never confirmed by the import: an expert
+    // settles it in the portal, and until then the app knows it is a guess.
+    subject: word.subject || null,
+    subject_source: word.subject ? word.subject_source : null,
+    subject_confirmed: false,
     // Where the word itself is recited, chosen by how it is written rather
     // than taken from the example ayah — see scripts/seed-import/src/recitation.ts.
     audio_surah: word.audio?.surah ?? null,
@@ -283,10 +292,22 @@ export async function importDataset(dataset: Dataset): Promise<ImportResult> {
   let unitCount = 0;
 
   for (const [section, levelId] of levelIds) {
-    const numbers = [
-      ...new Set(dataset.words.filter((w) => w.section === section).map((w) => w.unit_number)),
-    ].sort((a, b) => a - b);
-    const created = await upsertUnits(db, levelId, numbers);
+    const mine = dataset.words.filter((w) => w.section === section);
+    const byNumber = new Map<number, UnitRow>();
+    for (const word of mine) {
+      if (byNumber.has(word.unit_number)) continue;
+      byNumber.set(word.unit_number, {
+        number: word.unit_number,
+        // A group carries its subject's name; a plain unit is numbered.
+        title_en: word.unit_name_en || `Unit ${word.unit_number}`,
+        title_bn: word.unit_name_bn || `ইউনিট ${word.unit_number}`,
+      });
+    }
+    const created = await upsertUnits(
+      db,
+      levelId,
+      [...byNumber.values()].sort((a, b) => a.number - b.number),
+    );
     for (const [number, id] of created) units.set(`${section}:${number}`, id);
     unitCount += created.size;
   }

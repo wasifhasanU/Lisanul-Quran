@@ -19,7 +19,10 @@ export function Home({ onStartLesson, onReview }: Props) {
   const now = new Date();
   const language = settings.language;
 
-  const sections = planPath(words, stats.lessonsCompleted, language);
+  // The words already in the learner's bank, so a lesson they have finished
+  // stays finished even if the course has been rearranged since.
+  const learned = new Set(progress.keys());
+  const sections = planPath(words, stats.lessonsCompleted, language, learned);
   const dueCount = [...progress.values()].filter((p) => isDue(p.srs, now)).length;
   const streak = displayedStreak(stats.streak, now);
   const xpToday = stats.xpByDate[new Date().toISOString().slice(0, 10)] ?? 0;
@@ -74,18 +77,24 @@ export function Home({ onStartLesson, onReview }: Props) {
 
       <div className="space-y-10">
         {sections.map((section) => (
-          <section key={section.key} data-testid={`section-${section.key}`}>
-            <h2 className="mb-4 text-sm font-bold" data-testid={`section-name-${section.key}`}>
+          <section key={section.levelNumber} data-testid={`level-${section.levelNumber}`}>
+            <h2
+              className="mb-4 text-sm font-bold"
+              data-testid={`level-name-${section.levelNumber}`}
+            >
               {section.name}
             </h2>
 
             {section.units.map((unit) => (
               <div key={unit.unitNumber} className="mb-6 last:mb-0">
-                {/* A group is a single unit of its own, so naming it would
-                    only repeat the heading above. */}
+                {/* The unit's own name: "Unit 3" in the graded levels, the
+                    subject in Level 3. A level with one unit says it once. */}
                 {section.units.length > 1 && (
-                  <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">
-                    {language === 'bn' ? 'ইউনিট' : 'Unit'} {digits(unit.unitNumber, language)}
+                  <h3
+                    className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted"
+                    data-testid={`unit-name-${section.levelNumber}-${unit.unitNumber}`}
+                  >
+                    {unit.name}
                   </h3>
                 )}
 

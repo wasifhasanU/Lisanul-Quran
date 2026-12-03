@@ -22,6 +22,15 @@ export const CSV_FILE = path.join(OUT_DIR, 'seed-words-review.csv');
 export const WORD_COUNT = 500;
 
 /**
+ * How far down the frequency list to look for words.
+ *
+ * The course publishes WORD_COUNT of them; the rest are only candidates, so a
+ * subject that runs thin — the vocabulary of prayer, say — can be filled from
+ * further down rather than left as a handful.
+ */
+export const CANDIDATE_POOL = 1400;
+
+/**
  * How many attached prefixes and suffixes come in as unpublished building
  * blocks. These are the ones frequent enough to be worth an expert's time.
  */

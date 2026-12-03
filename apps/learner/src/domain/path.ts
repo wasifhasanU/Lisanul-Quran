@@ -1,27 +1,27 @@
-import { sectionName, sectionsFor, type CourseSection } from '@lisanul/shared';
+import { inLanguage } from '@lisanul/shared';
 import { lessonsFor, WORDS_PER_LESSON } from './lesson.ts';
-import { orderForLearning } from './teachable.ts';
+import { isTeachable } from './teachable.ts';
 import type { LearnerWord, Language } from '../data/types.ts';
 
 /**
- * The path map: the course laid out in named sections, units and lessons.
+ * The path map: the course as the experts arranged it.
  *
- * The shape comes from the shared course plan — Level 1, Level 2, then groups
- * of twenty-five — so a learner sees the same divisions the experts work in.
- * What goes in them is the teaching order, which leads with complete words and
- * spreads the function words out; it is not the raw frequency order the import
- * files words by, so a word's section here is its place in the course rather
- * than its place in a word list.
+ * Every word carries the level and unit it belongs to, so the path is read
+ * from the database rather than worked out from a position in a list. Level 1
+ * and Level 2 are numbered units of ten; Level 3's units are its subject
+ * groups — Akhirah, Worship, Prophets & people — and each is named in the
+ * language being learned.
  *
- * Only words with a meaning in the learner's language appear at all — the rest
- * are not yet teachable and wait for an expert in the portal.
+ * Only words with a meaning in that language appear: the rest are not yet
+ * teachable and wait for an expert in the portal.
  *
- * Exactly one lesson is "current" — the first unfinished one. Everything after
- * it is locked, so there is always one obvious next step (CLAUDE.md rule 4).
+ * Exactly one lesson is "current" — the first unfinished one — so there is
+ * always one obvious next step (CLAUDE.md rule 4).
  */
 export interface UnitPlan {
-  /** Numbered within its section, so Level 2 starts again at Unit 1. */
   unitNumber: number;
+  /** "Unit 3", or the name of the subject group. */
+  name: string;
   lessons: Array<{
     lessonId: string;
     lessonNumber: number;
@@ -31,56 +31,73 @@ export interface UnitPlan {
 }
 
 export interface SectionPlan {
-  key: string;
-  /** "Level 1" or "স্তর ১", in the language being learned. */
+  levelNumber: number;
+  /** "Level 1" / "স্তর ১". */
   name: string;
-  kind: CourseSection['kind'];
   units: UnitPlan[];
 }
 
 /**
- * A lesson's id, which is also the key its completion is recorded under.
- *
- * It counts straight through the course in the scheme the app has always
- * used — ten words to a unit, five to a lesson — and deliberately ignores the
- * sections above it. Lesson ids are stored in a learner's progress, so they
- * have to mean the same thing after the course is rearranged as before it:
- * re-numbering them to match the new sections would quietly mark every
- * finished lesson unfinished.
+ * A lesson's id. It names the place in the course, so it is stable as long as
+ * the course is, and it is only half the story: whether a lesson is finished
+ * is worked out from the words themselves (see `planPath`), which survives
+ * the course being rearranged under a learner's feet.
  */
-export function lessonIdAt(lessonIndex: number): string {
-  const LESSONS_PER_UNIT = 2;
-  return (
-    `unit-${Math.floor(lessonIndex / LESSONS_PER_UNIT) + 1}` +
-    `-lesson-${(lessonIndex % LESSONS_PER_UNIT) + 1}`
-  );
+export function lessonIdFor(levelNumber: number, unitNumber: number, lesson: number): string {
+  return `level-${levelNumber}-unit-${unitNumber}-lesson-${lesson}`;
 }
+
+/** Words that have no level or unit yet, kept at the end rather than dropped. */
+const UNPLACED = Number.MAX_SAFE_INTEGER;
 
 export function planPath(
   words: readonly LearnerWord[],
   completed: readonly string[],
   language: Language,
+  learned: ReadonlySet<string> = new Set(),
 ): SectionPlan[] {
-  const ordered = orderForLearning(words, language);
+  const teachable = words.filter((word) => isTeachable(word, language));
+
+  const levels = new Map<number, LearnerWord[]>();
+  for (const word of teachable) {
+    const level = word.placement?.levelNumber ?? UNPLACED;
+    const list = levels.get(level);
+    if (list) list.push(word);
+    else levels.set(level, [word]);
+  }
+
+  const finished = new Set(completed);
+  let foundCurrent = false;
   const sections: SectionPlan[] = [];
 
-  let taken = 0;
-  let lessonIndex = 0;
-  let foundCurrent = false;
+  for (const levelNumber of [...levels.keys()].sort((a, b) => a - b)) {
+    const inLevel = levels.get(levelNumber)!;
 
-  for (const section of sectionsFor(ordered.length)) {
-    const inSection = ordered.slice(taken, taken + section.size);
-    taken += section.size;
-    if (inSection.length === 0) break;
+    const units = new Map<number, LearnerWord[]>();
+    for (const word of inLevel) {
+      const unit = word.placement?.unitNumber ?? 1;
+      const list = units.get(unit);
+      if (list) list.push(word);
+      else units.set(unit, [word]);
+    }
 
-    const units: UnitPlan[] = [];
-    for (let u = 0; u * section.unitSize < inSection.length; u++) {
-      const unitWords = inSection.slice(u * section.unitSize, (u + 1) * section.unitSize);
-      const lessons = lessonsFor(unitWords, WORDS_PER_LESSON).map((lessonWords, l) => {
-        const lessonId = lessonIdAt(lessonIndex);
-        lessonIndex += 1;
+    const plans: UnitPlan[] = [];
+    for (const unitNumber of [...units.keys()].sort((a, b) => a - b)) {
+      const unitWords = units.get(unitNumber)!.sort((a, b) => a.sort_order - b.sort_order);
+      const placement = unitWords[0]?.placement;
 
-        const done = completed.includes(lessonId);
+      const lessons = lessonsFor(unitWords, WORDS_PER_LESSON).map((lessonWords, index) => {
+        const lessonId = lessonIdFor(levelNumber, unitNumber, index + 1);
+
+        // A lesson counts as finished either because it was finished under
+        // this id, or because every word in it is already in the learner's
+        // word bank. The second is what carries progress across a change to
+        // the course: the words a learner knows are theirs, whatever lesson
+        // happens to hold them now.
+        const done =
+          finished.has(lessonId) ||
+          (learned.size > 0 && lessonWords.every((w) => learned.has(w.id)));
+
         let state: 'done' | 'current' | 'locked';
         if (done) state = 'done';
         else if (!foundCurrent) {
@@ -88,19 +105,28 @@ export function planPath(
           foundCurrent = true;
         } else state = 'locked';
 
-        return { lessonId, lessonNumber: l + 1, words: lessonWords, state };
+        return { lessonId, lessonNumber: index + 1, words: lessonWords, state };
       });
 
-      units.push({ unitNumber: u + 1, lessons });
+      plans.push({
+        unitNumber,
+        name: placement ? inLanguage(toNamed(placement.unitName), language) : `${unitNumber}`,
+        lessons,
+      });
     }
 
+    const placement = inLevel[0]?.placement;
     sections.push({
-      key: section.key,
-      name: sectionName(section, language),
-      kind: section.kind,
-      units,
+      levelNumber,
+      name: placement ? inLanguage(toNamed(placement.levelName), language) : '',
+      units: plans,
     });
   }
 
   return sections;
+}
+
+/** The app keeps names as `{ bn, en }`; the shared helper reads `name_bn`. */
+function toNamed(name: { bn: string; en: string }): { name_bn: string; name_en: string } {
+  return { name_bn: name.bn, name_en: name.en };
 }

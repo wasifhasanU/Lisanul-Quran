@@ -1,4 +1,5 @@
 import type { FormMatch } from './arabic.js';
+import type { SubjectSource } from './course.js';
 import type { LEVEL_KINDS, LOCALES, USER_ROLES, WORD_STATUSES, WORD_TYPES } from './constants.js';
 
 export type UserRole = (typeof USER_ROLES)[number];
@@ -83,6 +84,14 @@ export interface Word {
   audio_form: string | null;
   audio_match: AudioMatch | null;
   quran_count: number | null;
+  /**
+   * What the word is about, one of the course subjects, with where that came
+   * from. Organisation only — it never affects what the word means — and
+   * never confirmed by the import: an expert settles it in the portal.
+   */
+  subject: string | null;
+  subject_source: SubjectSource | null;
+  subject_confirmed: boolean;
   expert_note: string | null;
   status: WordStatus;
   /**
