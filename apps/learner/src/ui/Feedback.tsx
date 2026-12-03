@@ -1,44 +1,92 @@
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { Khatam, Tick } from './Khatam.tsx';
+import { Mascot } from './Mascot.tsx';
 
 interface Props {
   state: 'idle' | 'right' | 'wrong';
-  /** Shown under the pulse when the answer was wrong. Kind, never scolding. */
+  /** Shown when the answer was wrong. Kind, never scolding. */
   correction?: string;
   language: 'bn' | 'en';
+  /** The XP this answer earned, shown on the way past. */
+  xp?: number;
+  /** How many in a row, so a run can be celebrated at 3, 5 and 10. */
+  streak?: number;
 }
 
 /**
- * Instant feedback: a green pulse for right, a gentle shake for wrong.
+ * What the app says the moment an answer lands.
  *
- * The wrong state never says "wrong" — it shows the right answer and moves on.
- * The word comes back later in the lesson, which is the actual correction.
+ * Right is a night-green sheet with a gold star and Hudhud appearing over the
+ * top of it. Wrong is ivory and quiet: it shows the answer, says we will look
+ * again, and never uses the word wrong. Nothing is lost, nothing is taken
+ * away — the word simply comes round again later in the lesson, which is the
+ * real correction.
  */
-export function Feedback({ state, correction, language }: Props) {
+export function Feedback({ state, correction, language, xp, streak }: Props) {
+  const bn = language === 'bn';
+  const stillness = useReducedMotion();
+  const milestone = streak && [3, 5, 10].includes(streak) ? streak : null;
+
   return (
     <AnimatePresence>
       {state !== 'idle' && (
         <motion.div
-          initial={{ opacity: 0, y: 12 }}
+          initial={stillness ? { opacity: 0 } : { opacity: 0, y: 40 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 12 }}
-          className={`pointer-events-none fixed inset-x-0 bottom-0 z-20 px-4 pb-6 ${
-            state === 'right' ? 'text-right-' : ''
-          }`}
+          exit={stillness ? { opacity: 0 } : { opacity: 0, y: 40 }}
+          transition={{ type: 'spring', stiffness: 320, damping: 30 }}
+          className="pointer-events-none fixed inset-x-0 bottom-0 z-20 px-3 pb-4"
+          data-testid={`feedback-${state}`}
         >
+          {milestone && state === 'right' && (
+            <motion.p
+              initial={stillness ? false : { x: -24, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              className="mx-auto mb-2 w-fit rounded-full border border-[color:var(--gold)] px-3 py-1 text-[11px] tracking-widest text-[color:var(--gold)]"
+            >
+              {bn ? `টানা ${toBangla(milestone)}!` : `${milestone} in a row!`}
+            </motion.p>
+          )}
+
           <div
-            className={`rounded-2xl px-5 py-4 text-center text-sm font-semibold ${
-              state === 'right' ? 'bg-green text-white' : 'bg-gold-soft text-ink'
+            className={`relative overflow-hidden rounded-3xl px-5 pb-5 pt-6 text-center ${
+              state === 'right'
+                ? 'tone-dark khatam-dark border border-[color:var(--gold)]/40'
+                : 'tone-paper border border-line'
             }`}
           >
-            {state === 'right'
-              ? language === 'bn'
-                ? 'ঠিক আছে'
-                : 'That’s right'
-              : correction
-                ? `${language === 'bn' ? 'উত্তর' : 'Answer'}: ${correction}`
-                : language === 'bn'
-                  ? 'আবার দেখা হবে'
-                  : 'We’ll come back to this'}
+            {/* Hudhud leans in over the top edge of the sheet. */}
+            <div className="pointer-events-none absolute -top-2 right-3">
+              <Mascot
+                pose={state === 'right' ? 'cheer' : 'encourage'}
+                size={64}
+                hop={state === 'right'}
+              />
+            </div>
+
+            {state === 'right' ? (
+              <>
+                <Burst stillness={Boolean(stillness)} />
+                <p className="font-display text-lg text-[color:var(--gold)]">
+                  {bn ? 'মাশাআল্লাহ, সঠিক!' : 'Mashallah, that’s right!'}
+                </p>
+                {xp !== undefined && (
+                  <p className="mt-1 text-xs text-muted">
+                    {bn ? `+${toBangla(xp)} এক্সপি` : `+${xp} XP`}
+                  </p>
+                )}
+              </>
+            ) : (
+              <>
+                <p className="font-display text-base">{bn ? 'আবার দেখি' : 'Let’s look again'}</p>
+                {correction && (
+                  <p className="mt-2 text-sm text-ink/80">
+                    <span className="text-muted">{bn ? 'উত্তর' : 'Answer'}: </span>
+                    {correction}
+                  </p>
+                )}
+              </>
+            )}
           </div>
         </motion.div>
       )}
@@ -46,7 +94,42 @@ export function Feedback({ state, correction, language }: Props) {
   );
 }
 
-/** Wraps a question so it can pulse green or shake gently. */
+/** A handful of small gold stars thrown out from the tick. */
+function Burst({ stillness }: { stillness: boolean }) {
+  const points = [
+    { x: -62, y: -18 },
+    { x: -34, y: -40 },
+    { x: 0, y: -48 },
+    { x: 34, y: -40 },
+    { x: 62, y: -18 },
+  ];
+
+  return (
+    <div className="relative mx-auto mb-2 grid h-12 w-12 place-items-center">
+      <Khatam size={44} fill="foil">
+        <Tick size={18} color="#0B241B" />
+      </Khatam>
+      {!stillness &&
+        points.map((point, index) => (
+          <motion.span
+            key={index}
+            className="absolute"
+            initial={{ opacity: 0, scale: 0.4, x: 0, y: 0 }}
+            animate={{ opacity: [0, 1, 0], scale: [0.4, 1, 0.8], x: point.x, y: point.y }}
+            transition={{ duration: 0.75, delay: 0.05 * index, ease: 'easeOut' }}
+          >
+            <Khatam size={12} fill="var(--gold)" />
+          </motion.span>
+        ))}
+    </div>
+  );
+}
+
+const BANGLA = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'] as const;
+const toBangla = (value: number) =>
+  String(value).replace(/[0-9]/g, (digit) => BANGLA[Number(digit)]!);
+
+/** Wraps a question so it can breathe on a right answer, or sway on a wrong one. */
 export function FeedbackShell({
   state,
   children,

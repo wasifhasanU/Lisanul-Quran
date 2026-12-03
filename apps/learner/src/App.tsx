@@ -8,6 +8,7 @@ import type { LearnerWord } from './data/types.ts';
 import { AppProvider, useApp } from './store/app.tsx';
 import { Credits } from './components/Credits.tsx';
 import { Home } from './screens/Home.tsx';
+import { Khatam } from './ui/Khatam.tsx';
 import { Lesson } from './screens/Lesson.tsx';
 import { LessonComplete } from './screens/LessonComplete.tsx';
 import { copy } from './copy.ts';
@@ -157,31 +158,60 @@ function TabBar({
   const bn = settings.language === 'bn';
 
   const tabs = [
-    ['home', '◎', bn ? 'পথ' : 'Path'],
-    ['bank', '▤', bn ? 'শব্দ' : 'Words'],
-    ['profile', '◍', bn ? 'প্রোফাইল' : 'Profile'],
-    ['settings', '⚙', bn ? 'সেটিংস' : 'Settings'],
+    ['home', bn ? 'পথ' : 'Path'],
+    ['bank', bn ? 'শব্দ' : 'Words'],
+    ['profile', bn ? 'প্রোফাইল' : 'Profile'],
+    ['settings', bn ? 'সেটিংস' : 'Settings'],
   ] as const;
 
+  // Learn is the khatam itself; the rest are thin line marks drawn here so
+  // the app owes nothing to an icon set.
+  const icon = (name: string, active: boolean) => {
+    const colour = active ? 'var(--gold)' : 'currentColor';
+    if (name === 'home') {
+      return <Khatam size={20} stroke={colour} strokeWidth={4} fill={active ? 'foil' : 'none'} />;
+    }
+    const paths: Record<string, string> = {
+      bank: 'M5 4.5h9.5A2.5 2.5 0 0 1 17 7v12.5H7.5A2.5 2.5 0 0 1 5 17V4.5Zm12 0h2v15',
+      profile: 'M12 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM5 20c.8-3.2 3.6-5 7-5s6.2 1.8 7 5',
+      settings:
+        'M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Zm8-3.2-1.6-.6a6.6 6.6 0 0 0-.6-1.5l.7-1.6-1.8-1.8-1.6.7a6.6 6.6 0 0 0-1.5-.6L12.9 4h-2.5l-.6 1.6a6.6 6.6 0 0 0-1.5.6l-1.6-.7L4.9 7.3l.7 1.6a6.6 6.6 0 0 0-.6 1.5L3.4 11v2.5l1.6.6c.15.53.35 1.03.6 1.5l-.7 1.6 1.8 1.8 1.6-.7c.47.25.97.45 1.5.6l.6 1.6h2.5l.6-1.6a6.6 6.6 0 0 0 1.5-.6l1.6.7 1.8-1.8-.7-1.6c.25-.47.45-.97.6-1.5l1.6-.6V12Z',
+    };
+    return (
+      <svg viewBox="0 0 24 24" width={20} height={20} fill="none" aria-hidden="true">
+        <path
+          d={paths[name]}
+          stroke={colour}
+          strokeWidth={1.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  };
+
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-raised/95 backdrop-blur">
+    <nav className="tone-dark fixed inset-x-0 bottom-0 z-20 border-t border-line/80">
       <div
         className="mx-auto flex max-w-md"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
-        {tabs.map(([name, icon, label]) => (
-          <button
-            key={name}
-            onClick={() => onNavigate(name)}
-            aria-current={route === name ? 'page' : undefined}
-            className={`flex min-h-[3.5rem] flex-1 flex-col items-center justify-center gap-0.5 text-[10px] ${
-              route === name ? 'text-green' : 'text-muted'
-            }`}
-          >
-            <span className="text-lg leading-none">{icon}</span>
-            {label}
-          </button>
-        ))}
+        {tabs.map(([name, label]) => {
+          const active = route === name;
+          return (
+            <button
+              key={name}
+              onClick={() => onNavigate(name)}
+              aria-current={active ? 'page' : undefined}
+              className={`flex min-h-[3.5rem] flex-1 flex-col items-center justify-center gap-1 text-[10px] tracking-wide ${
+                active ? 'text-gold' : 'text-muted'
+              }`}
+            >
+              {icon(name, active)}
+              {label}
+            </button>
+          );
+        })}
       </div>
     </nav>
   );

@@ -1,12 +1,12 @@
-import { useEffect } from 'react';
-import { motion } from 'motion/react';
+import { useEffect, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { digits } from '../copy.ts';
 import { accuracy, type LessonScore } from '../domain/xp.ts';
 import { displayedStreak } from '../domain/streak.ts';
 import { feedbackCelebrate } from '../audio/tones.ts';
 import { useApp } from '../store/app.tsx';
-import { Button } from '../ui/Button.tsx';
-import { Screen } from '../ui/Screen.tsx';
+import { Khatam, Tick } from '../ui/Khatam.tsx';
+import { Mascot } from '../ui/Mascot.tsx';
 
 interface Props {
   score: LessonScore;
@@ -14,71 +14,135 @@ interface Props {
   onDone: () => void;
 }
 
+/**
+ * The end of a lesson.
+ *
+ * A gold medal on a night sky, rays around it, and three plain numbers. It is
+ * meant to feel like something was earned and finished, without fireworks or
+ * noise — the tone of the app is a quiet evening's study, not an arcade.
+ */
 export function LessonComplete({ score, earnedXp, onDone }: Props) {
   const { settings, stats } = useApp();
   const language = settings.language;
+  const bn = language === 'bn';
   const streak = displayedStreak(stats.streak, new Date());
+  const stillness = useReducedMotion();
+  // Where motion is unwelcome the number is simply there from the start.
+  const [shown, setShown] = useState(() => (stillness ? earnedXp : 0));
 
   useEffect(() => {
     feedbackCelebrate({ soundEffects: settings.soundEffects, vibration: settings.vibration });
   }, [settings.soundEffects, settings.vibration]);
 
+  // The XP counts up rather than appearing, so the number is watched.
+  useEffect(() => {
+    if (stillness) return;
+    let frame = 0;
+    const started = performance.now();
+    const tick = (time: number) => {
+      const share = Math.min((time - started) / 700, 1);
+      setShown(Math.round(earnedXp * share));
+      if (share < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [earnedXp, stillness]);
+
   return (
-    <Screen center>
-      <motion.div
-        initial={{ scale: 0.8, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 180, damping: 16 }}
-        className="text-center"
-      >
-        <motion.div
-          initial={{ rotate: -12, scale: 0.6 }}
-          animate={{ rotate: 0, scale: 1 }}
-          transition={{ type: 'spring', stiffness: 160, damping: 11, delay: 0.1 }}
-          className="mx-auto grid h-24 w-24 place-items-center rounded-full bg-green-soft text-4xl"
-        >
-          ✦
-        </motion.div>
+    <div className="tone-dark min-h-dvh">
+      <div className="night-glow">
+        <div className="khatam-dark flex min-h-dvh flex-col items-center justify-center px-5 py-10">
+          <Mascot pose="celebrate" size={120} className="mb-2" />
 
-        <h1 className="mt-6 text-2xl font-bold">
-          {language === 'bn' ? 'পাঠ শেষ' : 'Lesson complete'}
-        </h1>
-
-        <motion.p
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.25 }}
-          className="mt-3 text-4xl font-bold text-gold"
-        >
-          +{digits(earnedXp, language)} XP
-        </motion.p>
-      </motion.div>
-
-      <div className="mt-10 grid grid-cols-3 gap-3 text-center">
-        {[
-          [language === 'bn' ? 'নতুন' : 'New', digits(score.newWords, language)],
-          [
-            language === 'bn' ? 'সঠিক' : 'Correct',
-            `${digits(Math.round(accuracy(score) * 100), language)}%`,
-          ],
-          [language === 'bn' ? 'ধারা' : 'Streak', `${digits(streak, language)} 🔥`],
-        ].map(([label, value]) => (
           <motion.div
-            key={label}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.35 }}
-            className="card px-2 py-4"
+            initial={stillness ? false : { scale: 0.5, y: -24, opacity: 0 }}
+            animate={{ scale: 1, y: 0, opacity: 1 }}
+            transition={{ type: 'spring', stiffness: 170, damping: 13 }}
+            className="relative grid place-items-center"
           >
-            <p className="text-lg font-bold">{value}</p>
-            <p className="mt-1 text-[11px] text-muted">{label}</p>
+            <Rays stillness={Boolean(stillness)} />
+            <Khatam size={132} fill="foil" inner="rgba(11,36,27,0.3)">
+              <Tick size={44} color="#0B241B" />
+            </Khatam>
           </motion.div>
-        ))}
-      </div>
 
-      <Button full className="mt-10" onClick={onDone} data-testid="lesson-done">
-        {language === 'bn' ? 'চালিয়ে যান' : 'Continue'}
-      </Button>
-    </Screen>
+          <h1 className="mt-8 font-display text-[1.75rem] text-[color:var(--gold)]">
+            {bn ? 'পাঠ সম্পূর্ণ' : 'Lesson complete'}
+          </h1>
+
+          <p className="mt-2 font-display text-4xl" data-testid="earned-xp">
+            +{digits(shown, language)} <span className="text-base text-muted">XP</span>
+          </p>
+
+          <div className="mt-9 flex w-full max-w-xs items-stretch text-center">
+            {[
+              [bn ? 'নতুন' : 'New', digits(score.newWords, language)],
+              [bn ? 'সঠিক' : 'Accuracy', `${digits(Math.round(accuracy(score) * 100), language)}%`],
+              [bn ? 'ধারা' : 'Streak', digits(streak, language)],
+            ].map(([label, value], index) => (
+              <div key={label} className={`flex-1 px-2 ${index > 0 ? 'border-s border-line' : ''}`}>
+                <p className="font-display text-xl">{value}</p>
+                <p className="eyebrow mt-1 text-[10px] text-muted">{label}</p>
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={onDone}
+            data-testid="lesson-done"
+            className="foil mt-10 w-full max-w-xs rounded-2xl px-5 py-3.5 font-display text-base text-[color:var(--night-bg)]"
+          >
+            {bn ? 'চালিয়ে যান' : 'Continue'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A ring of alternating long and short rays, turning slowly. */
+function Rays({ stillness }: { stillness: boolean }) {
+  const rays = Array.from({ length: 24 }, (_, index) => index);
+  return (
+    <motion.svg
+      viewBox="0 0 200 200"
+      width={230}
+      height={230}
+      aria-hidden="true"
+      className="absolute"
+      animate={stillness ? undefined : { rotate: 360 }}
+      transition={{ duration: 90, repeat: Infinity, ease: 'linear' }}
+    >
+      <circle
+        cx="100"
+        cy="100"
+        r="92"
+        fill="none"
+        stroke="var(--gold)"
+        strokeOpacity="0.35"
+        strokeWidth="1"
+        strokeDasharray="2 6"
+      />
+      {rays.map((index) => {
+        const angle = (index / rays.length) * Math.PI * 2;
+        const long = index % 2 === 0;
+        const from = 68;
+        const to = long ? 84 : 76;
+        return (
+          <line
+            key={index}
+            x1={100 + Math.cos(angle) * from}
+            y1={100 + Math.sin(angle) * from}
+            x2={100 + Math.cos(angle) * to}
+            y2={100 + Math.sin(angle) * to}
+            stroke="var(--gold)"
+            strokeOpacity={long ? 0.6 : 0.3}
+            strokeWidth="1.2"
+            strokeLinecap="round"
+          />
+        );
+      })}
+    </motion.svg>
   );
 }

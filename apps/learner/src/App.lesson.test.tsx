@@ -75,11 +75,13 @@ describe('completing a lesson', () => {
 
     // --- Completion screen -------------------------------------------------
     await screen.findByText('Lesson complete', {}, { timeout: 10_000 });
-    expect(screen.getByText(/\+\d+ XP/)).toBeTruthy();
+    // The XP counts up, so it is read from its own line rather than matched
+    // as one run of text.
+    expect(screen.getByTestId('earned-xp').textContent).toMatch(/\+\d+/);
     // Five words were introduced, and the one that was re-read counts once.
     expect(screen.getByText('New').previousElementSibling?.textContent).toBe('5');
-    // Finishing a lesson starts the streak.
-    expect(screen.getByText(/1 🔥/)).toBeTruthy();
+    // Finishing a lesson starts the streak. The stats row names it.
+    expect(screen.getByText('Streak').previousElementSibling?.textContent).toBe('1');
 
     await user.click(screen.getByTestId('lesson-done'));
 

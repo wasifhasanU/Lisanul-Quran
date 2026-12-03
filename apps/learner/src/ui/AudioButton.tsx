@@ -64,18 +64,20 @@ export function AudioButton({ word, language }: Props) {
   };
 
   return (
-    <div className="flex items-center gap-2" data-testid="audio-controls">
+    <div className="flex items-center gap-3" data-testid="audio-controls">
+      {/* A round emerald stone with a gold ring around it. */}
       <motion.button
-        whileTap={{ scale: 0.96 }}
+        whileTap={{ scale: 0.94 }}
+        animate={playing === 'normal' ? { scale: [1, 1.06, 1] } : { scale: 1 }}
+        transition={{ duration: 0.5 }}
         onClick={() => void play('normal')()}
         aria-label={language === 'bn' ? 'শব্দটি শুনুন' : 'Play word'}
         data-testid="audio-play"
-        className={`inline-flex min-h-[2.5rem] items-center gap-2 rounded-full px-4 text-sm font-semibold ${
-          playing === 'normal' ? 'bg-green text-white' : 'bg-green-soft text-green'
-        }`}
+        className="grid h-12 w-12 place-items-center rounded-full bg-[color:var(--night-deep)] text-[color:var(--paper-raised)] ring-1 ring-[color:var(--gold)] ring-offset-2 ring-offset-[color:var(--c-raised)]"
       >
-        <span aria-hidden="true">▶</span>
-        {language === 'bn' ? 'শুনুন' : 'Play'}
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" />
+        </svg>
       </motion.button>
 
       <motion.button
@@ -83,11 +85,13 @@ export function AudioButton({ word, language }: Props) {
         onClick={() => void play('slow')()}
         aria-label={language === 'bn' ? 'ধীরে শুনুন' : 'Play slowly'}
         data-testid="audio-play-slow"
-        className={`inline-flex min-h-[2.5rem] items-center rounded-full px-3 text-sm font-medium ${
-          playing === 'slow' ? 'bg-gold text-white' : 'bg-line/60 text-muted'
+        className={`inline-flex min-h-[2.25rem] items-center rounded-full border px-3 text-xs tracking-wide ${
+          playing === 'slow'
+            ? 'border-[color:var(--gold)] text-[color:var(--gold)]'
+            : 'border-line text-muted'
         }`}
       >
-        0.75×
+        {language === 'bn' ? 'ধীরে · ০.৭৫×' : 'Slow · 0.75×'}
       </motion.button>
     </div>
   );

@@ -2,12 +2,22 @@
 @import 'tailwindcss';
 
 /*
- * Palette: deep green and warm gold on off-white. Dark mode keeps the same
- * hues and moves the surfaces, so the app reads as one design in either mode.
+ * The look: emerald, ivory and gold.
+ *
+ * Two surfaces, not two themes. The app moves between a deep emerald night —
+ * the path, the moment a lesson is finished — and an ivory page like the
+ * paper of a mushaf, where the words themselves are read. Both are present at
+ * once, so the palette is written as two sets of tokens and a screen says
+ * which it is on with `tone-dark` or `tone-paper`, rather than the whole app
+ * flipping with a theme.
+ *
+ * Gold is for what a learner has earned and for the ornament around the text.
+ * Nothing else is coloured, except the one warm flame on the streak.
  */
 @theme inline {
   --font-quran: var(--font-quran-stack);
   --font-bangla: var(--font-bangla-stack);
+  --font-display: var(--font-display-stack);
   --font-sans: var(--font-bangla-stack);
 
   --color-surface: var(--c-surface);
@@ -21,37 +31,93 @@
   --color-gold-soft: var(--c-gold-soft);
   --color-right: var(--c-right);
   --color-wrong: var(--c-wrong);
+  --color-flame: var(--c-flame);
 }
 
 :root {
-  --c-surface: #fbf9f3;
-  --c-raised: #ffffff;
-  --c-ink: #1b2420;
-  --c-muted: #6b7a73;
-  --c-line: #e4e0d5;
-  --c-green: #11564a;
-  --c-green-soft: #e4efe9;
-  --c-gold: #b4873a;
-  --c-gold-soft: #f6ecd9;
+  /* The night side. */
+  --night-bg: #0b241b;
+  --night-glow: #174a37;
+  --night-deep: #0f3d2e;
+  --night-line: #1d4a39;
+  --night-muted: #93ac9f;
+
+  /* The paper side. */
+  --paper-bg: #f4eee1;
+  --paper-raised: #fffcf5;
+  --paper-line: #e2d9c5;
+  --paper-muted: #6c7871;
+  --paper-ink: #16241d;
+
+  /* Gold, and the one warm colour in the app. */
+  --gold: #d9b866;
+  --gold-foil: linear-gradient(135deg, #f2dc9f 0%, #d4af5a 52%, #a57a25 100%);
+  --gold-soft: #f6edd8;
+  --c-flame: #e39a4f;
+
+  /* The paper side is the default. */
+  --c-surface: var(--paper-bg);
+  --c-raised: var(--paper-raised);
+  --c-ink: var(--paper-ink);
+  --c-muted: var(--paper-muted);
+  --c-line: var(--paper-line);
+  --c-green: #0f3d2e;
+  --c-green-soft: #e6eee9;
+  --c-gold: var(--gold);
+  --c-gold-soft: var(--gold-soft);
   --c-right: #1d7a54;
   --c-wrong: #a8552f;
   --text-scale: 1;
   color-scheme: light;
 }
 
+/*
+ * The theme setting still works: choosing dark moves the pages that are not
+ * already one tone or the other onto the night side.
+ */
 :root[data-theme='dark'] {
-  --c-surface: #101513;
-  --c-raised: #19211e;
-  --c-ink: #ecf1ee;
-  --c-muted: #93a49c;
-  --c-line: #28332e;
-  --c-green: #4fbfa0;
-  --c-green-soft: #16302a;
-  --c-gold: #d8ab5c;
-  --c-gold-soft: #2d2518;
+  --c-surface: var(--night-bg);
+  --c-raised: var(--night-deep);
+  --c-ink: #eef4ef;
+  --c-muted: var(--night-muted);
+  --c-line: var(--night-line);
+  --c-green: #3f9c7d;
+  --c-green-soft: #13352a;
+  --c-gold: var(--gold);
+  --c-gold-soft: #2b2416;
   --c-right: #52c08c;
   --c-wrong: #e08a5c;
   color-scheme: dark;
+}
+
+/* A stretch of the app that is night, whatever the theme setting says. */
+@utility tone-dark {
+  --c-surface: var(--night-bg);
+  --c-raised: var(--night-deep);
+  --c-ink: #eef4ef;
+  --c-muted: var(--night-muted);
+  --c-line: var(--night-line);
+  --c-green: #3f9c7d;
+  --c-green-soft: #13352a;
+  --c-gold-soft: #2b2416;
+  color-scheme: dark;
+  background-color: var(--night-bg);
+  color: var(--c-ink);
+}
+
+/* A stretch that is paper, whatever the theme setting says. */
+@utility tone-paper {
+  --c-surface: var(--paper-bg);
+  --c-raised: var(--paper-raised);
+  --c-ink: var(--paper-ink);
+  --c-muted: var(--paper-muted);
+  --c-line: var(--paper-line);
+  --c-green: #0f3d2e;
+  --c-green-soft: #e6eee9;
+  --c-gold-soft: var(--gold-soft);
+  color-scheme: light;
+  background-color: var(--paper-bg);
+  color: var(--c-ink);
 }
 
 @layer base {
@@ -99,4 +165,43 @@
 
 @utility card {
   @apply rounded-3xl border border-line bg-raised;
+}
+
+/* A small label: the spaced capitals that name a section. */
+@utility eyebrow {
+  font-family: var(--font-bangla-stack);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+/* Gold leaf, for a medal or a star that has been earned. */
+@utility foil {
+  background-image: var(--gold-foil);
+}
+
+@utility foil-text {
+  background-image: var(--gold-foil);
+  background-clip: text;
+  color: transparent;
+}
+
+/* The glow behind the top of a night screen. */
+@utility night-glow {
+  background-image: radial-gradient(120% 70% at 50% -10%, var(--night-glow) 0%, transparent 70%);
+}
+
+/*
+ * The khatam tile: the eight-pointed star repeated faintly behind everything.
+ * Drawn once as a data URI so it costs no request and no DOM.
+ */
+@utility khatam-dark {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 80 80'%3E%3Cpolygon points='40,4 50.5,14.5 65.5,14.5 65.5,29.5 76,40 65.5,50.5 65.5,65.5 50.5,65.5 40,76 29.5,65.5 14.5,65.5 14.5,50.5 4,40 14.5,29.5 14.5,14.5 29.5,14.5' fill='none' stroke='%231D4A39' stroke-width='0.8' stroke-opacity='0.55'/%3E%3C/svg%3E");
+  background-size: 48px 48px;
+}
+
+@utility khatam-paper {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 80 80'%3E%3Cpolygon points='40,4 50.5,14.5 65.5,14.5 65.5,29.5 76,40 65.5,50.5 65.5,65.5 50.5,65.5 40,76 29.5,65.5 14.5,65.5 14.5,50.5 4,40 14.5,29.5 14.5,14.5 29.5,14.5' fill='none' stroke='%23E7DFCC' stroke-width='0.8'/%3E%3C/svg%3E");
+  background-size: 48px 48px;
 }

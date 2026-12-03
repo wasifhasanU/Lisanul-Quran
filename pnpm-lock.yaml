@@ -337,6 +337,9 @@ importers:
       '@fontsource/hind-siliguri':
         specifier: ^5.3.0
         version: 5.3.0
+      '@fontsource/tiro-bangla':
+        specifier: ^5.3.0
+        version: 5.3.0
       '@supabase/supabase-js':
         specifier: ^2.119.2
         version: 2.119.2
@@ -1163,6 +1166,9 @@ packages:
 
   '@fontsource/hind-siliguri@5.3.0':
     resolution: {integrity: sha512-jTxXVXLTUYpiCqQ8zGzX9gK4pHkJ6nOn05nKqFjPEpqf3VY6gGREKAIvHfHprE/6N4ittSudnHsMPT10QQfgtw==}
+
+  '@fontsource/tiro-bangla@5.3.0':
+    resolution: {integrity: sha512-lwmDyUWLPgASmZFjfVtN6eShFoTIQ6o4Ch7hzrAf5XHbF4Tdo0S3GPCyw+IuNrwWi4FceTZazcNhR9KTmupAzA==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -4299,6 +4305,8 @@ snapshots:
   '@fontsource/amiri-quran@5.3.0': {}
 
   '@fontsource/hind-siliguri@5.3.0': {}
+
+  '@fontsource/tiro-bangla@5.3.0': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

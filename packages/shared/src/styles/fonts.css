@@ -16,6 +16,11 @@
 @import '@fontsource/amiri-quran/arabic-400.css';
 @import '@fontsource/amiri-quran/latin-400.css';
 
+/* Tiro Bangla — headings and meanings. A slower, bookish Bangla face, used
+ * where the app speaks rather than labels: titles, and the meaning on a card. */
+@import '@fontsource/tiro-bangla/bengali-400.css';
+@import '@fontsource/tiro-bangla/latin-400.css';
+
 /* Hind Siliguri — Bangla. */
 @import '@fontsource/hind-siliguri/bengali-400.css';
 @import '@fontsource/hind-siliguri/bengali-500.css';
@@ -65,4 +70,5 @@
 
   /* Bangla and all UI text. */
   --font-bangla-stack: 'Hind Siliguri', 'Noto Sans Bengali', system-ui, sans-serif;
+  --font-display-stack: 'Tiro Bangla', 'Hind Siliguri', Georgia, serif;
 }
