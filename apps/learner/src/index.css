@@ -205,3 +205,135 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 80 80'%3E%3Cpolygon points='40,4 50.5,14.5 65.5,14.5 65.5,29.5 76,40 65.5,50.5 65.5,65.5 50.5,65.5 40,76 29.5,65.5 14.5,65.5 14.5,50.5 4,40 14.5,29.5 14.5,14.5 29.5,14.5' fill='none' stroke='%23E7DFCC' stroke-width='0.8'/%3E%3C/svg%3E");
   background-size: 48px 48px;
 }
+
+/* ---------------------------------------------------------------------------
+ * The certificate.
+ *
+ * Laid out in millimetres on an A4 landscape sheet, so what is on the screen
+ * is what comes out of the printer. Printing goes through the browser's own
+ * dialog, which is where "Save as PDF" lives — no PDF is written by hand, and
+ * nothing about the learner is sent anywhere to make one.
+ * ------------------------------------------------------------------------ */
+
+.certificate-sheet {
+  width: 297mm;
+  height: 210mm;
+  padding: 10mm;
+  background: #fbf7ee;
+  color: #15241d;
+  /* On screen a sheet is simply scaled down to whatever room there is. */
+  transform-origin: top left;
+}
+
+.certificate-frame {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4mm;
+  height: 100%;
+  padding: 12mm;
+  text-align: center;
+  border: 0.6mm solid #c8a85c;
+  outline: 0.2mm solid #c8a85c;
+  outline-offset: 2mm;
+}
+
+.certificate-mark {
+  /* `auto` at both ends of the sheet: the free space is split evenly above
+     the mark and above the foot, so the writing sits in the middle of the
+     page rather than riding up against the top of the frame. */
+  margin-top: auto;
+  width: 22mm;
+  height: 22mm;
+  margin-bottom: 2mm;
+}
+
+.certificate-heading {
+  font-family: var(--font-display-stack);
+  font-size: 11mm;
+  line-height: 1.1;
+  color: #8a6a22;
+}
+
+.certificate-label {
+  margin-top: 4mm;
+  font-size: 3.6mm;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #6b7a72;
+}
+
+.certificate-name {
+  font-family: var(--font-display-stack);
+  font-size: 14mm;
+  line-height: 1.2;
+}
+
+/* No name given: a line to write one on. */
+.certificate-rule {
+  display: block;
+  width: 110mm;
+  height: 0;
+  margin: 8mm 0 4mm;
+  border-bottom: 0.4mm solid #9aa79f;
+}
+
+.certificate-for {
+  max-width: 190mm;
+  font-size: 4.6mm;
+  line-height: 1.6;
+  color: #3c4c44;
+}
+
+.certificate-place {
+  font-family: var(--font-display-stack);
+  font-size: 7mm;
+  color: #8a6a22;
+}
+
+.certificate-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: auto;
+  font-size: 3.4mm;
+  color: #6b7a72;
+}
+
+.certificate-brand {
+  font-family: var(--font-display-stack);
+  color: #8a6a22;
+}
+
+/*
+ * Printing: the sheet alone, at its true size, with nothing else on the page.
+ *
+ * The sheet is put straight on the body while the print dialog is open — not
+ * inside the app — so the app can simply be hidden rather than every screen
+ * between it and the sheet having to be unwound.
+ */
+.printing {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 0;
+  }
+
+  #root {
+    display: none !important;
+  }
+
+  .printing {
+    display: block !important;
+  }
+
+  .certificate-sheet {
+    transform: none !important;
+    box-shadow: none !important;
+  }
+}

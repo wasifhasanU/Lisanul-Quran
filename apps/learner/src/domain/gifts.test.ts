@@ -56,6 +56,8 @@ const finished = (patch: Partial<Finished> = {}): Finished => ({
   region: 'hira',
   regionName: { en: 'Cave Hira', bn: 'হেরা গুহা' },
   leftTheRegion: false,
+  regionNumber: 1,
+  regionsInAll: 14,
   perfect: false,
   ...patch,
 });
@@ -67,12 +69,20 @@ describe('what a lesson earns', () => {
     expect(giftsFor(finished({ lessonNumber: 2 }), now)).toEqual([]);
   });
 
-  it('gives a souvenir and a feather for walking out of a place', () => {
+  it('gives a souvenir, a feather and a certificate for walking out of a place', () => {
     const gifts = giftsFor(finished({ lessonNumber: 7, leftTheRegion: true }), now);
-    expect(gifts.map((gift) => gift.kind)).toEqual(['souvenir', 'feather']);
+    expect(gifts.map((gift) => gift.kind)).toEqual(['souvenir', 'feather', 'certificate']);
     expect(gifts[0]!.id).toBe('souvenir-hira');
     expect(gifts[0]!.because.en).toContain('Cave Hira');
     expect(gifts[0]!.because.bn).toContain('হেরা গুহা');
+  });
+
+  it('puts the souvenir first, so that is the one the end of a lesson shows', () => {
+    // The screen shows gifts[0] and counts the rest. A stamp for the place is
+    // the right thing to hold up there; a certificate is a sheet of paper and
+    // waits in the vault, where it can be printed.
+    const gifts = giftsFor(finished({ leftTheRegion: true }), now);
+    expect(gifts[0]!.kind).toBe('souvenir');
   });
 
   it('names a gift after what earned it, so it is never given twice', () => {
@@ -93,6 +103,59 @@ describe('what a lesson earns', () => {
       finished({ lessonNumber: LESSONS_PER_AYAH_CARD, words: [word('w1', 'ٱللَّهِ')] }),
       now,
     );
+    expect(gifts).toEqual([]);
+  });
+
+  it('gives the certificate for the place, and names it after the place', () => {
+    const gifts = giftsFor(finished({ leftTheRegion: true }), now);
+    const certificate = gifts.find((gift) => gift.kind === 'certificate');
+    expect(certificate?.id).toBe('certificate-hira');
+    expect(certificate?.because.en).toContain('Cave Hira');
+  });
+
+  it('gives one certificate for the whole journey at the very last place', () => {
+    const gifts = giftsFor(
+      finished({ leftTheRegion: true, regionNumber: 14, regionsInAll: 14 }),
+      now,
+    );
+    const certificate = gifts.find((gift) => gift.kind === 'certificate');
+    expect(certificate?.id).toBe('certificate-journey');
+    expect(certificate?.because.en).toContain('whole journey');
+  });
+
+  it('writes the name in calligraphy once, halfway along', () => {
+    const halfway = giftsFor(
+      finished({ leftTheRegion: true, regionNumber: 7, regionsInAll: 14 }),
+      now,
+    );
+    expect(halfway.map((gift) => gift.id)).toContain('name-in-calligraphy');
+
+    for (const regionNumber of [1, 6, 8, 14]) {
+      const other = giftsFor(
+        finished({ leftTheRegion: true, regionNumber, regionsInAll: 14 }),
+        now,
+      );
+      expect(other.map((gift) => gift.id)).not.toContain('name-in-calligraphy');
+    }
+  });
+
+  it('finds a halfway point in a journey of any length, and none in a journey of one', () => {
+    const half = (regionsInAll: number) =>
+      [...Array(regionsInAll).keys()]
+        .map((index) => index + 1)
+        .filter((regionNumber) =>
+          giftsFor(finished({ leftTheRegion: true, regionNumber, regionsInAll }), now).some(
+            (gift) => gift.kind === 'name',
+          ),
+        );
+    expect(half(1)).toEqual([]);
+    expect(half(2)).toEqual([1]);
+    expect(half(9)).toEqual([5]);
+    expect(half(14)).toEqual([7]);
+  });
+
+  it('gives neither a certificate nor a name while a place is unfinished', () => {
+    const gifts = giftsFor(finished({ lessonNumber: 7, regionNumber: 7 }), now);
     expect(gifts).toEqual([]);
   });
 

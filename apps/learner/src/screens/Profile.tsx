@@ -88,7 +88,9 @@ export function Profile({
             note={
               language === 'bn'
                 ? `${digits(gifts.length, language)}টি উপহার · পাসপোর্টে ${digits(stamped, language)}টি ছাপ`
-                : `${digits(gifts.length, language)} gifts · ${digits(stamped, language)} passport stamps`
+                : // Bangla counts without a plural; English does not, and
+                  // "1 gifts · 1 passport stamps" reads like a bug.
+                  `${digits(gifts.length, language)} ${gifts.length === 1 ? 'gift' : 'gifts'} · ${digits(stamped, language)} passport ${stamped === 1 ? 'stamp' : 'stamps'}`
             }
           />
         </button>
@@ -243,7 +245,8 @@ function Mark({ name }: { name: 'storyline' | 'stories' | 'jar' | 'heroes' }) {
     // A path with a bird above it: the journey itself.
     storyline:
       'M4 19.5c3-.6 4.6-2.4 6-4.6 1.6-2.5 3.6-4.6 6.6-5.2M14.2 5.6l2.8 1.2 2.8-1.2-1.1 2.7 1.1 2.7-2.8-1.2-2.8 1.2 1.1-2.7-1.1-2.7Z',
-    stories: 'M12 6.5C10.5 5.2 8.4 4.6 6 4.6V17c2.4 0 4.5.6 6 1.9 1.5-1.3 3.6-1.9 6-1.9V4.6c-2.4 0-4.5.6-6 1.9Zm0 0v12.4',
+    stories:
+      'M12 6.5C10.5 5.2 8.4 4.6 6 4.6V17c2.4 0 4.5.6 6 1.9 1.5-1.3 3.6-1.9 6-1.9V4.6c-2.4 0-4.5.6-6 1.9Zm0 0v12.4',
     jar: 'M9 4.5h6M8.5 7.2h7A2.5 2.5 0 0 1 18 9.7V17a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 17V9.7a2.5 2.5 0 0 1 2.5-2.5Zm-2 6h11',
     heroes: 'M12 4.5l1.9 4.4 4.6.4-3.5 3 1 4.6L12 14.5l-3.9 2.4 1-4.6-3.5-3 4.6-.4L12 4.5Z',
   };

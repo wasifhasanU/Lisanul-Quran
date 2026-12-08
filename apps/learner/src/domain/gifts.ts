@@ -17,7 +17,7 @@ import type { LearnerWord, Language } from '../data/types.ts';
  * rule 1).
  */
 
-export type GiftKind = 'ayah-card' | 'souvenir' | 'wallpaper' | 'feather';
+export type GiftKind = 'ayah-card' | 'souvenir' | 'wallpaper' | 'feather' | 'certificate' | 'name';
 
 export interface Gift {
   /** Stable: the same lesson or place always makes the same gift id. */
@@ -52,6 +52,10 @@ export interface Finished {
   region: string | null;
   regionName: { en: string; bn: string } | null;
   leftTheRegion: boolean;
+  /** Where the place comes in the journey, from 1. */
+  regionNumber: number;
+  /** How many places there are in all, so a milestone can be measured. */
+  regionsInAll: number;
   /** True when nothing was missed. */
   perfect: boolean;
 }
@@ -102,6 +106,50 @@ export function giftsFor(finished: Finished, now: Date): Gift[] {
     });
   }
 
+  // A certificate for the place just finished, and for the whole journey when
+  // that was the last of them. A certificate carries the learner's own name,
+  // so it is the one gift made on the device at the moment it is opened
+  // rather than stored with a name in it — see `domain/certificate.ts`.
+  if (finished.leftTheRegion && finished.region) {
+    const place = finished.regionName ?? { en: finished.region, bn: finished.region };
+    const whole = finished.regionsInAll > 0 && finished.regionNumber === finished.regionsInAll;
+
+    gifts.push({
+      id: whole ? 'certificate-journey' : `certificate-${finished.region}`,
+      kind: 'certificate',
+      earnedAt: at,
+      region: finished.region,
+      wordIds: [],
+      ayah: null,
+      because: whole
+        ? {
+            en: 'For walking the whole journey, from the first place to the last.',
+            bn: 'প্রথম জায়গা থেকে শেষ পর্যন্ত পুরো যাত্রা পেরিয়ে আসার জন্য।',
+          }
+        : {
+            en: `For finishing ${place.en}.`,
+            bn: `${place.bn} শেষ করার জন্য।`,
+          },
+    });
+  }
+
+  // The name in calligraphy: once, halfway, and never again (spec 3.3). A
+  // gift given twice is not a special one.
+  if (finished.leftTheRegion && halfway(finished)) {
+    gifts.push({
+      id: 'name-in-calligraphy',
+      kind: 'name',
+      earnedAt: at,
+      region: finished.region,
+      wordIds: [],
+      ayah: null,
+      because: {
+        en: 'Halfway along the journey. Your name, written out.',
+        bn: 'যাত্রার অর্ধেক পথ। আপনার নাম, লেখা হলো।',
+      },
+    });
+  }
+
   if (finished.lessonNumber % LESSONS_PER_AYAH_CARD === 0) {
     const ayah = ayahFor(finished.words);
     if (ayah) {
@@ -139,6 +187,18 @@ export function giftsFor(finished: Finished, now: Date): Gift[] {
   }
 
   return gifts;
+}
+
+/**
+ * Whether this was the place that takes the learner past halfway.
+ *
+ * Measured against the journey as it actually is, so that a journey which
+ * grows as words are added still has one halfway point rather than a fixed
+ * number that quietly stops meaning anything.
+ */
+function halfway(finished: Finished): boolean {
+  if (finished.regionsInAll < 2) return false;
+  return finished.regionNumber === Math.ceil(finished.regionsInAll / 2);
 }
 
 /**
@@ -202,6 +262,8 @@ export function giftName(kind: GiftKind, language: Language): string {
     souvenir: { en: 'Souvenir', bn: 'স্মারক' },
     wallpaper: { en: 'Wallpaper', bn: 'ওয়ালপেপার' },
     feather: { en: 'Hudhud feather', bn: 'হুদহুদের পালক' },
+    certificate: { en: 'Certificate', bn: 'সনদ' },
+    name: { en: 'Your name in calligraphy', bn: 'ক্যালিগ্রাফিতে আপনার নাম' },
   };
   return language === 'bn' ? names[kind].bn : names[kind].en;
 }

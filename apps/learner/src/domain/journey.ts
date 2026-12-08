@@ -208,6 +208,11 @@ export function finishedLesson(
     region: place.key,
     regionName: regionNames(place.key, regions),
     leftTheRegion: place.lessons.at(-1)?.lessonId === lessonId,
+    // Where the place comes in the journey as it stands, and how long the
+    // journey is: a milestone has to be measured against the real path, which
+    // grows as words are added.
+    regionNumber: plan.indexOf(place) + 1,
+    regionsInAll: plan.length,
     perfect,
   };
 }

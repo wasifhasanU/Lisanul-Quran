@@ -30,6 +30,11 @@ export interface CardSpec {
   rtl?: boolean;
   /** The mark in the middle of a card that has no ayah on it. */
   emblem?: 'khatam' | 'feather';
+  /**
+   * True when the title *is* the card: a name written out, rather than a line
+   * above something else. It is simply given the room an ayah would have.
+   */
+  grand?: boolean;
 }
 
 const SIZES = {
@@ -83,12 +88,15 @@ export async function renderCard(spec: CardSpec): Promise<Blob | null> {
   }
 
   if (spec.title) {
-    ctx.font = `56px ${fonts.display}`;
+    ctx.font = `${spec.grand ? 104 : 56}px ${fonts.display}`;
     ctx.fillStyle = colour.gold;
     ctx.textAlign = 'center';
     ctx.direction = 'ltr';
-    ctx.fillText(spec.title, centre, y);
-    y += 76;
+    for (const line of wrapText(ctx, spec.title, width - inset * 2 - 120)) {
+      ctx.fillText(line, centre, y);
+      y += spec.grand ? 120 : 76;
+    }
+    y += spec.grand ? 24 : 0;
   }
 
   if (spec.ayah) {

@@ -1,4 +1,14 @@
+import { useState } from 'react';
 import { digits } from '../copy.ts';
+import {
+  cleanName,
+  giveConsent,
+  looksLikeEmail,
+  NAME_LIMIT,
+  withdrawConsent,
+  type LearnerAge,
+  type LearnerDetails,
+} from '../domain/learner.ts';
 import { DAILY_GOALS } from '../domain/xp.ts';
 import type { TextSize, ThemePreference } from '../store/db.ts';
 import { useApp } from '../store/app.tsx';
@@ -27,6 +37,8 @@ export function Settings({ onCredits }: Props) {
           onChange={(value) => void updateSettings({ language: value })}
         />
       </Group>
+
+      <Details />
 
       <Group label={t('দৈনিক লক্ষ্য', 'Daily goal')}>
         <Choices
@@ -104,6 +116,145 @@ export function Settings({ onCredits }: Props) {
         {t('অগ্রগতি মুছুন', 'Reset progress')}
       </button>
     </Screen>
+  );
+}
+
+/**
+ * Who is learning, and where a gift may be sent (spec 3.3).
+ *
+ * This is the only place in the app that asks for anything personal, and it
+ * asks for the least it can: a name to write on a certificate, whether this
+ * is a child's account, and an address for the two gifts that are too big to
+ * share from a phone. All three stay on the device — see the note at the top
+ * of `domain/learner.ts` — and every one of them can be left empty. A
+ * certificate prints without a name; the app simply leaves the line blank.
+ *
+ * For a child the address is a parent's and is only usable once a parent has
+ * said so. Taking that back takes the address with it, so there is nothing
+ * left behind that could be sent to.
+ */
+function Details() {
+  const { settings, updateSettings } = useApp();
+  const language = settings.language;
+  const t = (bn: string, en: string) => (language === 'bn' ? bn : en);
+  const details = settings.details;
+  const child = details.age === 'child';
+
+  // Typed into, rather than saved on every keystroke: a half-written name is
+  // not a name, and a half-written address is not one either.
+  const [name, setName] = useState(details.name);
+  const [email, setEmail] = useState(details.email);
+
+  // The device is the source of truth, and it answers after the screen is
+  // already up: settings arrive a moment later, a reset empties them, and
+  // withdrawing consent clears the address. Whenever what is stored differs
+  // from what these boxes were last given, they follow it — but a value the
+  // learner is in the middle of typing is left alone, because only the stored
+  // value is compared.
+  const [shown, setShown] = useState({ name: details.name, email: details.email });
+  if (shown.name !== details.name || shown.email !== details.email) {
+    setShown({ name: details.name, email: details.email });
+    if (shown.name !== details.name) setName(details.name);
+    if (shown.email !== details.email) setEmail(details.email);
+  }
+
+  const save = (next: LearnerDetails) => void updateSettings({ details: next });
+
+  const setAge = (age: LearnerAge) => {
+    // Becoming a child's account drops any consent given for an adult's
+    // address, because it was not a parent's to give.
+    save(age === 'child' ? { ...details, age, consentAt: null } : { ...details, age });
+  };
+
+  const badAddress = email.trim() !== '' && !looksLikeEmail(email);
+
+  return (
+    <Group label={t('আপনি', 'You')}>
+      <div className="card divide-y divide-line">
+        <label className="block px-4 py-3">
+          <span className="text-xs text-muted">{t('নাম', 'Name')}</span>
+          <input
+            value={name}
+            maxLength={NAME_LIMIT}
+            onChange={(event) => setName(event.target.value)}
+            onBlur={() => {
+              const tidy = cleanName(name);
+              setName(tidy);
+              if (tidy !== details.name) save({ ...details, name: tidy });
+            }}
+            placeholder={t('সনদে যে নাম থাকবে', 'The name on your certificate')}
+            data-testid="learner-name"
+            className="mt-1 w-full bg-transparent text-base outline-none"
+          />
+        </label>
+
+        <div className="px-4 py-3">
+          <span className="text-xs text-muted">{t('কে শিখছে', 'Who is learning')}</span>
+          <div className="mt-2">
+            <Choices
+              value={details.age}
+              options={
+                [
+                  ['child', t('একজন শিশু', 'A child')],
+                  ['adult', t('একজন বড়', 'An adult')],
+                ] as Array<readonly [LearnerAge, string]>
+              }
+              onChange={setAge}
+            />
+          </div>
+        </div>
+
+        <label className="block px-4 py-3">
+          <span className="text-xs text-muted">
+            {child ? t('অভিভাবকের ইমেইল', "A parent's email") : t('ইমেইল', 'Email')}
+          </span>
+          <input
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            onBlur={() => {
+              const tidy = email.trim();
+              setEmail(tidy);
+              if (tidy !== details.email) save({ ...details, email: tidy });
+            }}
+            placeholder={t('বড় উপহার পাঠানোর জন্য', 'For sending the big gifts')}
+            data-testid="learner-email"
+            className="mt-1 w-full bg-transparent text-base outline-none"
+          />
+          {badAddress && (
+            <span className="mt-1 block text-[11px] text-muted" data-testid="email-not-right">
+              {t('এটি ইমেইল ঠিকানার মতো নয়।', 'That does not look like an address.')}
+            </span>
+          )}
+        </label>
+
+        {child && (
+          <Toggle
+            label={t('অভিভাবক সম্মতি দিয়েছেন', 'A parent agrees to this')}
+            checked={details.consentAt !== null}
+            onChange={(agreed) =>
+              // Withdrawing takes the address with it; the box above empties
+              // itself, because it follows what is stored.
+              save(agreed ? giveConsent(details, new Date()) : withdrawConsent(details))
+            }
+          />
+        )}
+      </div>
+
+      <p className="mt-2 px-1 text-[11px] leading-relaxed text-muted">
+        {child
+          ? t(
+              'শিশুর অ্যাকাউন্টে কিছু পাঠানোর আগে অভিভাবকের সম্মতি দরকার, আর কার্ডে কেবল প্রথম নামটি যায়। সম্মতি তুলে নিলে ঠিকানাটিও মুছে যায়।',
+              'Nothing is sent for a child until a parent agrees, and a card carries the first name only. Taking the agreement back removes the address too.',
+            )
+          : t(
+              'এগুলো এই ডিভাইসেই থাকে। আপনি নিজে কোনো উপহার পাঠাতে বললেই কেবল ঠিকানাটি ব্যবহার করা হয়।',
+              'These stay on this device. The address is used only when you ask for a gift to be sent.',
+            )}
+      </p>
+    </Group>
   );
 }
 

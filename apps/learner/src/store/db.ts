@@ -10,6 +10,7 @@ import type {
 } from '@lisanul/shared';
 import type { LearnerWord } from '../data/types.ts';
 import type { Gift } from '../domain/gifts.ts';
+import { NO_DETAILS, type LearnerDetails } from '../domain/learner.ts';
 import { newSrsState, type SrsState } from '../domain/srs.ts';
 import { newStreakState, readStreak, type StreakState } from '../domain/streak.ts';
 import type { DailyGoalMinutes } from '../domain/xp.ts';
@@ -36,6 +37,15 @@ export interface Settings {
   theme: ThemePreference;
   textSize: TextSize;
   onboarded: boolean;
+  /**
+   * The learner's own details — a name, an address, a parent's consent.
+   *
+   * Kept here with the rest of the settings because that is all they are:
+   * device settings. They are never written to Supabase, and the only time
+   * any of them leaves the device is when the learner asks for a gift to be
+   * emailed (see `domain/learner.ts`).
+   */
+  details: LearnerDetails;
 }
 
 export interface WordProgress {
@@ -234,6 +244,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   textSize: 'medium',
   onboarded: false,
+  details: NO_DETAILS,
 };
 
 export function defaultStats(): Stats {
@@ -252,7 +263,10 @@ export function newProgress(wordId: string, now: Date): WordProgress {
 }
 
 export async function getSettings(): Promise<Settings> {
-  return (await db.settings.get('settings')) ?? DEFAULT_SETTINGS;
+  const stored = await db.settings.get('settings');
+  if (!stored) return DEFAULT_SETTINGS;
+  // Details arrived after the first learners did; theirs are simply empty.
+  return { ...stored, details: { ...NO_DETAILS, ...stored.details } };
 }
 
 export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {

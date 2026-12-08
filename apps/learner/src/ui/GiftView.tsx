@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { APP_NAME } from '../copy.ts';
+import { isWholeJourney, wholeJourneyName } from '../domain/certificate.ts';
 import { citeAyah } from '../domain/citation.ts';
-import { giftName, litTokens, type Gift } from '../domain/gifts.ts';
+import { giftName, litTokens, type Gift, type GiftKind } from '../domain/gifts.ts';
 import { regionNames } from '../domain/journey.ts';
+import { mayEmail, sharedName } from '../domain/learner.ts';
 import { renderCard } from '../share/card.ts';
+import { sendGift } from '../share/post.ts';
 import { shareCard, shareText } from '../share/share.ts';
 import { useApp } from '../store/app.tsx';
 import { AyahCard } from './AyahCard.tsx';
@@ -15,10 +18,16 @@ import type { Language } from '../data/types.ts';
 /**
  * A gift, shown.
  *
- * Four kinds, one shape: a square card on the emerald night with a gold
- * hairline, so the vault reads as one set of things rather than four. Each one
+ * Six kinds, one shape: a square card on the emerald night with a gold
+ * hairline, so the vault reads as one set of things rather than six. Each one
  * can be shared, and sharing is never asked for — the button is simply there
  * (see `src/share/share.ts`).
+ *
+ * Two of them carry the learner's own name. A certificate is a sheet of paper
+ * and gets its own screen (`screens/CertificateView.tsx`); the name in
+ * calligraphy is written straight onto the card here. Both read the name off
+ * the device through `sharedName`, so a child's card carries a first name and
+ * never a full one.
  */
 
 export function GiftFace({
@@ -31,14 +40,33 @@ export function GiftFace({
   words: readonly LearnerWord[];
   language: Language;
 }) {
-  const { regions } = useApp();
+  const { regions, settings } = useApp();
 
   if (gift.ayah) {
     return <AyahCard ayah={gift.ayah} words={words} language={language} />;
   }
 
+  const bn = language === 'bn';
   const place = gift.region ? regionNames(gift.region, regions) : null;
-  const title = place ? place[language === 'bn' ? 'bn' : 'en'] : giftName(gift.kind, language);
+  const written = sharedName(settings.details);
+  // The name card is the name: where one has been given it stands in place of
+  // the name of the place. Where none has, the card says so plainly rather
+  // than writing something nobody asked for.
+  const title =
+    gift.kind === 'name'
+      ? written || giftName(gift.kind, language)
+      : isWholeJourney(gift)
+        ? // Earned in the last place, but not for it.
+          wholeJourneyName(language)
+        : place
+          ? place[bn ? 'bn' : 'en']
+          : giftName(gift.kind, language);
+  const note =
+    gift.kind === 'name' && !written
+      ? bn
+        ? 'সেটিংসে নাম যোগ করলে এখানে লেখা হবে।'
+        : 'Add a name in Settings and it is written here.'
+      : gift.because[bn ? 'bn' : 'en'];
 
   return (
     <figure
@@ -68,22 +96,27 @@ export function GiftFace({
         className="relative flex h-full flex-col items-center justify-center text-center"
         style={{ padding: '8cqw 9cqw', gap: '4cqw' }}
       >
-        <div style={{ width: gift.kind === 'feather' ? '17cqw' : '19cqw', aspectRatio: '1' }}>
+        <div style={{ width: emblemWidth(gift.kind), aspectRatio: '1' }}>
           {gift.kind === 'feather' ? (
             <Feather size="100%" />
+          ) : gift.kind === 'certificate' ? (
+            <Sheet size="100%" />
           ) : (
             <Khatam size="100%" fill="foil" inner="rgba(11,36,27,0.3)" />
           )}
         </div>
         <figcaption>
-          <p className="font-display text-[color:var(--gold)]" style={{ fontSize: '5cqw' }}>
+          <p
+            className="font-display text-[color:var(--gold)]"
+            style={{ fontSize: gift.kind === 'name' && written ? '8cqw' : '5cqw' }}
+          >
             {title}
           </p>
           <p
             className="leading-relaxed text-[color:var(--night-muted)]"
             style={{ fontSize: '3.4cqw', marginTop: '1.5cqw' }}
           >
-            {gift.because[language === 'bn' ? 'bn' : 'en']}
+            {note}
           </p>
         </figcaption>
         <p className="eyebrow text-[color:var(--night-muted)]" style={{ fontSize: '2.5cqw' }}>
@@ -95,10 +128,16 @@ export function GiftFace({
 }
 
 /**
- * The share button.
+ * The share button, and for a poster the one way to email it.
  *
- * It draws the card as a picture and hands it to the device's share sheet.
- * Nothing is unlocked by pressing it and nothing is lost by never pressing it.
+ * Sharing draws the card as a picture and hands it to the device's share
+ * sheet. Nothing is unlocked by pressing it and nothing is lost by never
+ * pressing it.
+ *
+ * A wallpaper is a poster: it is tall, it is the one gift somebody might want
+ * off the phone and onto a wall, and the spec says email is only for the big
+ * ones (3.3). The button for it appears only once an address has been given
+ * and, for a child, a parent has agreed — and only ever sends on a tap.
  */
 export function ShareGift({
   gift,
@@ -109,50 +148,125 @@ export function ShareGift({
   words: readonly LearnerWord[];
   language: Language;
 }) {
-  const { regions, surahs } = useApp();
-  const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const { regions, surahs, settings } = useApp();
+  const [busy, setBusy] = useState<'none' | 'sharing' | 'sending'>('none');
+  const [said, setSaid] = useState<string | null>(null);
   const bn = language === 'bn';
 
   const citation = gift.ayah
     ? citeAyah(surahs.get(gift.ayah.surah), gift.ayah.surah, gift.ayah.ayah, language)
     : undefined;
+  const written = sharedName(settings.details);
+  const poster = gift.kind === 'wallpaper';
+  const address = settings.details.email;
+
+  /** The card as a picture, exactly as it reads on screen. */
+  const picture = async () => {
+    const place = gift.region ? regionNames(gift.region, regions) : null;
+    const title =
+      gift.kind === 'name'
+        ? written || giftName(gift.kind, language)
+        : isWholeJourney(gift)
+          ? wholeJourneyName(language)
+          : (place?.[bn ? 'bn' : 'en'] ?? giftName(gift.kind, language));
+    return renderCard({
+      shape: poster ? 'story' : 'square',
+      ayah: gift.ayah && citation ? { ...litTokens(gift.ayah, words), citation } : undefined,
+      title: gift.ayah ? undefined : title,
+      note: gift.ayah ? undefined : gift.because[bn ? 'bn' : 'en'],
+      grand: gift.kind === 'name' && written !== '',
+      emblem: gift.kind === 'feather' ? 'feather' : 'khatam',
+      mark: APP_NAME[language],
+    });
+  };
 
   const onShare = async () => {
-    setBusy(true);
-    setSaved(false);
+    setBusy('sharing');
+    setSaid(null);
     try {
-      const place = gift.region ? regionNames(gift.region, regions) : null;
-      const image = await renderCard({
-        shape: gift.kind === 'wallpaper' ? 'story' : 'square',
-        ayah: gift.ayah && citation ? { ...litTokens(gift.ayah, words), citation } : undefined,
-        title: gift.ayah ? undefined : (place?.[bn ? 'bn' : 'en'] ?? giftName(gift.kind, language)),
-        note: gift.ayah ? undefined : gift.because[bn ? 'bn' : 'en'],
-        emblem: gift.kind === 'feather' ? 'feather' : 'khatam',
-        mark: APP_NAME[language],
-      });
-      const outcome = await shareCard(image, shareText(gift, language, citation), `${gift.id}.png`);
-      if (outcome === 'saved') setSaved(true);
+      const outcome = await shareCard(
+        await picture(),
+        shareText(gift, language, citation),
+        `${gift.id}.png`,
+      );
+      if (outcome === 'saved') {
+        setSaid(bn ? 'ছবিটি ডিভাইসে সংরক্ষিত হয়েছে।' : 'Saved to your device.');
+      }
     } finally {
-      setBusy(false);
+      setBusy('none');
+    }
+  };
+
+  const onEmail = async () => {
+    setBusy('sending');
+    setSaid(null);
+    try {
+      const outcome = await sendGift({
+        kind: 'poster',
+        to: address,
+        subject: giftName(gift.kind, language),
+        filename: `${gift.id}.png`,
+        image: await picture(),
+        language,
+      });
+      setSaid(
+        outcome === 'sent'
+          ? bn
+            ? `পাঠানো হয়েছে ${address}-এ।`
+            : `Sent to ${address}.`
+          : bn
+            ? 'এখনই পাঠানো যাচ্ছে না। ছবি হিসেবে সংরক্ষণ করতে পারেন।'
+            : 'It cannot be sent right now. You can save it as a picture instead.',
+      );
+    } finally {
+      setBusy('none');
     }
   };
 
   return (
     <div className="text-center">
-      <button
-        type="button"
-        onClick={() => void onShare()}
-        disabled={busy}
-        data-testid={`share-${gift.id}`}
-        className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-5 py-2 text-sm text-ink disabled:opacity-60"
-      >
-        <ShareMark />
-        {bn ? 'শেয়ার' : 'Share'}
-      </button>
-      {saved && (
-        <p className="mt-2 text-xs text-muted">
-          {bn ? 'ছবিটি ডিভাইসে সংরক্ষিত হয়েছে।' : 'Saved to your device.'}
+      <div className="flex flex-wrap justify-center gap-3">
+        <button
+          type="button"
+          onClick={() => void onShare()}
+          disabled={busy !== 'none'}
+          data-testid={`share-${gift.id}`}
+          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-5 py-2 text-sm text-ink disabled:opacity-60"
+        >
+          <ShareMark />
+          {bn ? 'শেয়ার' : 'Share'}
+        </button>
+
+        {poster && mayEmail(settings.details) && (
+          <button
+            type="button"
+            onClick={() => void onEmail()}
+            disabled={busy !== 'none'}
+            data-testid={`email-${gift.id}`}
+            className="inline-flex min-h-11 items-center rounded-full border border-line px-5 py-2 text-sm text-ink disabled:opacity-60"
+          >
+            {busy === 'sending'
+              ? bn
+                ? 'পাঠানো হচ্ছে…'
+                : 'Sending…'
+              : bn
+                ? 'ইমেইলে পাঠান'
+                : 'Email it'}
+          </button>
+        )}
+      </div>
+
+      {said && (
+        <p className="mt-2 text-xs text-muted" data-testid={`said-${gift.id}`}>
+          {said}
+        </p>
+      )}
+
+      {gift.kind === 'name' && !written && (
+        <p className="mt-3 text-[11px] leading-relaxed text-muted" data-testid="name-missing">
+          {bn
+            ? 'সেটিংসে নাম যোগ করুন — তারপর এই কার্ডে নামটি লেখা হবে।'
+            : 'Add a name in Settings and this card carries it.'}
         </p>
       )}
     </div>
@@ -169,6 +283,48 @@ function ShareMark() {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+    </svg>
+  );
+}
+
+/** How much room each emblem wants, as a share of the card's own width. */
+function emblemWidth(kind: GiftKind): string {
+  if (kind === 'feather') return '17cqw';
+  if (kind === 'certificate') return '22cqw';
+  if (kind === 'name') return '13cqw';
+  return '19cqw';
+}
+
+/**
+ * A sheet of paper with a seal on it: the mark for a certificate.
+ *
+ * Drawn here rather than taken from an icon set, like the rest of the app's
+ * marks — a certificate is a page with two rules and something stamped at the
+ * foot, and that is all this is.
+ */
+export function Sheet({ size = 40 }: { size?: number | string }) {
+  return (
+    <svg viewBox="0 0 40 40" width={size} height={size} fill="none" aria-hidden="true">
+      <rect
+        x="7.5"
+        y="4.5"
+        width="25"
+        height="31"
+        rx="2"
+        fill="var(--gold)"
+        fillOpacity="0.16"
+        stroke="var(--gold)"
+        strokeWidth="1.4"
+      />
+      <path
+        d="M12.5 12.5h15M12.5 17h15M12.5 21.5h9"
+        stroke="var(--gold)"
+        strokeOpacity="0.7"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
+      <circle cx="27" cy="28" r="4.2" fill="var(--gold)" fillOpacity="0.3" />
+      <circle cx="27" cy="28" r="4.2" stroke="var(--gold)" strokeWidth="1.3" />
     </svg>
   );
 }

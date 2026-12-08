@@ -40,6 +40,8 @@ const finished: Finished = {
   region: 'hira',
   regionName: { en: 'Cave Hira', bn: 'হেরা গুহা' },
   leftTheRegion: true,
+  regionNumber: 1,
+  regionsInAll: 14,
   perfect: true,
 };
 
@@ -77,7 +79,9 @@ describe('the end of a lesson', () => {
     await show();
     expect(screen.getByTestId('lesson-gifts')).toBeTruthy();
     expect(screen.getByText('Souvenir')).toBeTruthy();
-    expect(screen.getByText(/1 more waiting in your Gift Vault/)).toBeTruthy();
+    // The feather and the certificate for the same place: counted here and
+    // opened in the vault, not stacked on top of each other.
+    expect(screen.getByText(/2 more waiting in your Gift Vault/)).toBeTruthy();
   });
 
   it('offers to share it, and asks nothing in return', async () => {

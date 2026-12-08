@@ -3,6 +3,7 @@ import { digits } from '../copy.ts';
 import { giftName, newestFirst, passport, type Gift } from '../domain/gifts.ts';
 import { placesInOrder } from '../domain/journey.ts';
 import { useApp } from '../store/app.tsx';
+import { CertificateView } from './CertificateView.tsx';
 import { GiftFace, ShareGift } from '../ui/GiftView.tsx';
 import { Khatam } from '../ui/Khatam.tsx';
 import { Screen } from '../ui/Screen.tsx';
@@ -36,6 +37,13 @@ export function Vault({ onBack }: { onBack: () => void }) {
     setOpen(gift);
     void markGiftSeen(gift.id);
   };
+
+  // A certificate is a sheet of paper rather than a card, so it gets the
+  // screen it needs: printing, saving and — if an address has been given —
+  // sending. See `screens/CertificateView.tsx`.
+  if (open && open.kind === 'certificate') {
+    return <CertificateView gift={open} onBack={() => setOpen(null)} />;
+  }
 
   if (open) {
     const taught = taughtBy(open);
