@@ -9,6 +9,8 @@ const finished: Finished = {
   region: 'hira',
   regionName: { en: 'Cave Hira', bn: 'হেরা গুহা' },
   leftTheRegion: true,
+  regionNumber: 1,
+  regionsInAll: 14,
   perfect: false,
 };
 

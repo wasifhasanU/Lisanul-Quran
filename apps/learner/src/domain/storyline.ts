@@ -41,9 +41,7 @@ export function journeyFinished(journey: readonly RegionPlan[]): boolean {
 
 /** Whether a place has been finished, by key. */
 function finishedPlaces(journey: readonly RegionPlan[]): Set<string> {
-  return new Set(
-    journey.filter((region) => region.state === 'done').map((region) => region.key),
-  );
+  return new Set(journey.filter((region) => region.state === 'done').map((region) => region.key));
 }
 
 /**

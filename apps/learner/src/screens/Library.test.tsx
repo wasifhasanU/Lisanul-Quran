@@ -1,13 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type {
-  Feeling,
-  FeelingCard,
-  Hero,
-  PublishedChapter,
-  PublishedStory,
-} from '@lisanul/shared';
+import type { Feeling, FeelingCard, Hero, PublishedChapter, PublishedStory } from '@lisanul/shared';
 import { FIXTURE_WORDS } from '../data/fixtures.ts';
 
 /**
@@ -79,7 +73,6 @@ const hero = (slug: string): Hero =>
     status: 'published',
     sources: {},
   }) as unknown as Hero;
-
 
 const chapter = (patch: Partial<PublishedChapter>): PublishedChapter =>
   ({

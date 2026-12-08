@@ -49,9 +49,7 @@ export function Heroes({ onBack }: { onBack: () => void }) {
 
       <h1 className="font-display text-xl">{bn ? 'যাঁদের কথা মনে পড়েছে' : 'Heroes'}</h1>
       <p className="mt-1 text-xs text-muted">
-        {bn
-          ? 'হুদহুদ যাঁদের কথা আপনাকে দেখে বলেছে।'
-          : 'The people Hudhud has said you remind him of.'}
+        {bn ? 'হুদহুদ যাঁদের কথা আপনাকে দেখে বলেছে।' : 'The people Hudhud has said you remind him of.'}
       </p>
 
       {met.length === 0 ? (

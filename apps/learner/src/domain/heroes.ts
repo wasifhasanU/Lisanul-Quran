@@ -70,11 +70,13 @@ export function pickHero(
   const unmet = pool.filter((hero) => !metBySlug.has(hero.slug));
   if (unmet.length > 0) return unmet[0] ?? null;
 
-  return [...pool].sort((a, b) => {
-    const left = metBySlug.get(a.slug)?.metAt ?? '';
-    const right = metBySlug.get(b.slug)?.metAt ?? '';
-    return left.localeCompare(right);
-  })[0] ?? null;
+  return (
+    [...pool].sort((a, b) => {
+      const left = metBySlug.get(a.slug)?.metAt ?? '';
+      const right = metBySlug.get(b.slug)?.metAt ?? '';
+      return left.localeCompare(right);
+    })[0] ?? null
+  );
 }
 
 /**

@@ -372,20 +372,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
    * arrives as a gift and as a feather in hand at the same time — the card in
    * the vault is the record of it, the feather is the thing itself.
    */
-  const awardGifts = useCallback(async (finished: Finished) => {
-    const given = await keepGifts(giftsFor(finished, new Date()));
-    if (given.length === 0) return [];
+  const awardGifts = useCallback(
+    async (finished: Finished) => {
+      const given = await keepGifts(giftsFor(finished, new Date()));
+      if (given.length === 0) return [];
 
-    setGifts(await getGifts());
+      setGifts(await getGifts());
 
-    const earnedFeathers = given.filter((gift) => gift.kind === 'feather').length;
-    if (earnedFeathers > 0) {
-      let streak = statsRef.current.streak;
-      for (let i = 0; i < earnedFeathers; i++) streak = earnFeather(streak);
-      applyStats({ ...statsRef.current, streak });
-    }
-    return given;
-  }, [applyStats]);
+      const earnedFeathers = given.filter((gift) => gift.kind === 'feather').length;
+      if (earnedFeathers > 0) {
+        let streak = statsRef.current.streak;
+        for (let i = 0; i < earnedFeathers; i++) streak = earnFeather(streak);
+        applyStats({ ...statsRef.current, streak });
+      }
+      return given;
+    },
+    [applyStats],
+  );
 
   const seeGift = useCallback(async (id: string) => {
     await markGiftSeen(id);

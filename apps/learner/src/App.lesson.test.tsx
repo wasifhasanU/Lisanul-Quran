@@ -181,18 +181,12 @@ async function clickWhen(
 }
 
 /** The same, for something named by its test id. */
-function clickFresh(
-  user: ReturnType<typeof userEvent.setup>,
-  testId: string,
-): Promise<void> {
+function clickFresh(user: ReturnType<typeof userEvent.setup>, testId: string): Promise<void> {
   return clickWhen(user, testId, () => screen.queryByTestId(testId));
 }
 
 /** And for a button named by what it says. */
-function clickButton(
-  user: ReturnType<typeof userEvent.setup>,
-  name: string,
-): Promise<void> {
+function clickButton(user: ReturnType<typeof userEvent.setup>, name: string): Promise<void> {
   return clickWhen(user, name, () => screen.queryByRole('button', { name }));
 }
 

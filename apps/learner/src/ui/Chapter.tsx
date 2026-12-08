@@ -29,9 +29,7 @@ export function Chapter({
 
   return (
     <article data-testid="chapter" className={night ? 'text-center' : ''}>
-      <p
-        className={`eyebrow text-[10px] ${night ? 'text-[color:var(--gold)]' : 'text-muted'}`}
-      >
+      <p className={`eyebrow text-[10px] ${night ? 'text-[color:var(--gold)]' : 'text-muted'}`}>
         {chapter.is_ending
           ? bn
             ? 'সমাপ্তি'

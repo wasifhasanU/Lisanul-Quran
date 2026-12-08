@@ -121,7 +121,12 @@ export function Jar({ onBack }: { onBack: () => void }) {
           <h2 className="font-display text-base">{bn ? 'রাখা কার্ড' : 'Cards you kept'}</h2>
           <ul className="mt-3 space-y-2">
             {kept.map((one) => (
-              <Kept key={one.id} card={one} language={language} onOpen={() => setReopened(one.id)} />
+              <Kept
+                key={one.id}
+                card={one}
+                language={language}
+                onOpen={() => setReopened(one.id)}
+              />
             ))}
           </ul>
         </section>

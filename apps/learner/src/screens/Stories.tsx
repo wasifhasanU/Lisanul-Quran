@@ -26,14 +26,7 @@ export function Stories({ onBack }: { onBack: () => void }) {
   const [open, setOpen] = useState<PublishedStory | null>(null);
 
   const journey = useMemo(
-    () =>
-      planJourney(
-        words,
-        stats.lessonsCompleted,
-        language,
-        new Set(progress.keys()),
-        regions,
-      ),
+    () => planJourney(words, stats.lessonsCompleted, language, new Set(progress.keys()), regions),
     [words, stats.lessonsCompleted, language, progress, regions],
   );
 
@@ -42,13 +35,7 @@ export function Stories({ onBack }: { onBack: () => void }) {
     journey.find((region) => region.key === key)?.name ?? key ?? '';
 
   if (open) {
-    return (
-      <Reader
-        story={open}
-        language={language}
-        onBack={() => setOpen(null)}
-      />
-    );
+    return <Reader story={open} language={language} onBack={() => setOpen(null)} />;
   }
 
   return (

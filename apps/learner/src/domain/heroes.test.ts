@@ -65,7 +65,9 @@ describe('who to tell them about', () => {
   });
 
   it('takes someone they have not met', () => {
-    expect(pickHero(heroes, 'consistency', [met('a', 'consistency', '2026-11-01')])?.slug).toBe('b');
+    expect(pickHero(heroes, 'consistency', [met('a', 'consistency', '2026-11-01')])?.slug).toBe(
+      'b',
+    );
   });
 
   it('comes round again rather than saying nothing, once the pool is used up', () => {
