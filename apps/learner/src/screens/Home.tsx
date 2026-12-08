@@ -40,9 +40,11 @@ const LEAD_IN = 34;
 interface Props {
   onStartLesson: (lessonId: string, words: LearnerWord[]) => void;
   onReview: () => void;
+  /** The jar, always within reach — see the note by the link at the foot. */
+  onJar: () => void;
 }
 
-export function Home({ onStartLesson, onReview }: Props) {
+export function Home({ onStartLesson, onReview, onJar }: Props) {
   const { words, regions, settings, stats, progress, restoreStreak } = useApp();
   // The offer to spend a feather, put away for this visit. It passes on its
   // own after a few days; nothing is lost either way.
@@ -130,6 +132,21 @@ export function Home({ onStartLesson, onReview }: Props) {
             ))}
 
             {journey.length > 0 && <TrailEnd language={language} />}
+
+            {/*
+              One quiet line, always there, whatever kind of day it is: the
+              jar is never behind a streak, a level or a lesson (spec 3.5), so
+              it does not wait at the end of anything. It is written small
+              because the path is the point of this screen.
+            */}
+            <button
+              type="button"
+              onClick={onJar}
+              data-testid="home-jar"
+              className="mx-auto mt-10 block min-h-11 text-center text-xs text-muted underline decoration-line underline-offset-4"
+            >
+              {language === 'bn' ? 'আজ কেমন লাগছে?' : 'How are you feeling today?'}
+            </button>
           </div>
         </div>
       </div>

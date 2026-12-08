@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { USER_ROLES, WORD_STATUSES } from './constants.js';
 import {
+  canCreateContent,
   canCreateWord,
+  canEditContent,
   canEditWord,
+  canLeaveContentStatus,
   canLeaveWordStatus,
+  canPublishContent,
   canPublishWord,
   canReadWordStatus,
+  canTransitionContent,
   canTransitionWord,
+  readableContentStatuses,
   readableWordStatuses,
 } from './permissions.js';
 import type { UserRole, WordStatus } from './types.js';
@@ -102,5 +108,41 @@ describe('status transitions', () => {
       expect(canTransitionWord(role, 'draft', 'published')).toBe(false);
       expect(canTransitionWord(role, 'in_review', 'published')).toBe(false);
     }
+  });
+});
+
+describe('the content library', () => {
+  it('shows a learner, and a visitor, published content only', () => {
+    expect(readableContentStatuses(null)).toEqual(['published']);
+    expect(readableContentStatuses('learner')).toEqual(['published']);
+    expect(readableContentStatuses('reviewer')).toContain('draft');
+  });
+
+  it('lets an editor write a draft and hand it on, and no further', () => {
+    expect(canCreateContent('editor')).toBe(true);
+    expect(canEditContent('editor', 'draft')).toBe(true);
+    expect(canEditContent('editor', 'ready_for_review')).toBe(false);
+    expect(canTransitionContent('editor', 'draft', 'ready_for_review')).toBe(true);
+    expect(canTransitionContent('editor', 'ready_for_review', 'published')).toBe(false);
+  });
+
+  it('gives the publishing to the alem, not to the editor', () => {
+    expect(canPublishContent('reviewer')).toBe(true);
+    expect(canPublishContent('admin')).toBe(true);
+    expect(canPublishContent('editor')).toBe(false);
+    expect(canTransitionContent('reviewer', 'ready_for_review', 'published')).toBe(true);
+  });
+
+  it('never lets a draft jump straight to published', () => {
+    for (const role of ['editor', 'reviewer', 'admin'] as const) {
+      expect(canTransitionContent(role, 'draft', 'published')).toBe(false);
+    }
+  });
+
+  it('shuts a learner out of all of it', () => {
+    expect(canCreateContent('learner')).toBe(false);
+    expect(canEditContent('learner', 'draft')).toBe(false);
+    expect(canLeaveContentStatus(null, 'draft')).toBe(false);
+    expect(canTransitionContent('learner', 'draft', 'ready_for_review')).toBe(false);
   });
 });

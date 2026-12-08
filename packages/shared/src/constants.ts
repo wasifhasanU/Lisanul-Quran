@@ -14,6 +14,26 @@ export const LEARNER_VISIBLE_STATUS = 'published' as const;
 
 export const WORD_TYPES = ['noun', 'verb', 'particle', 'pronoun', 'other'] as const;
 
+/**
+ * The lifecycle of everything that is not a word: stories, feelings cards and
+ * heroes. One stage shorter than a word's, and with the same ending — the
+ * learner app reads `published` and nothing else.
+ */
+export const CONTENT_STATUSES = ['draft', 'ready_for_review', 'published'] as const;
+
+/**
+ * What a hero is remembered for. The roster of people is large and open; these
+ * are the few buckets a learner's own behaviour can be matched against, so a
+ * name rarely repeats (spec 3.6).
+ */
+export const HERO_TRAITS = [
+  'consistency',
+  'patience',
+  'generosity',
+  'returning',
+  'learning',
+] as const;
+
 export const LEVEL_KINDS = ['foundation', 'core', 'group'] as const;
 
 /** Roles allowed to create and edit draft content in the portal. */

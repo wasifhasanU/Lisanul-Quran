@@ -1,12 +1,22 @@
 import type { FormMatch } from './arabic.js';
 import type { AyahRange, Region } from './regions.js';
 import type { SubjectSource } from './course.js';
-import type { LEVEL_KINDS, LOCALES, USER_ROLES, WORD_STATUSES, WORD_TYPES } from './constants.js';
+import type {
+  CONTENT_STATUSES,
+  HERO_TRAITS,
+  LEVEL_KINDS,
+  LOCALES,
+  USER_ROLES,
+  WORD_STATUSES,
+  WORD_TYPES,
+} from './constants.js';
 
 export type UserRole = (typeof USER_ROLES)[number];
 export type WordStatus = (typeof WORD_STATUSES)[number];
 export type WordType = (typeof WORD_TYPES)[number];
 export type LevelKind = (typeof LEVEL_KINDS)[number];
+export type ContentStatus = (typeof CONTENT_STATUSES)[number];
+export type HeroTrait = (typeof HERO_TRAITS)[number];
 export type Locale = (typeof LOCALES)[number];
 
 /** A region's colouring: the glow, the ground and one accent, as hex. */
@@ -180,6 +190,131 @@ export interface JourneyRegion {
   sources: WordSources;
   created_at: Timestamp;
   updated_at: Timestamp;
+}
+
+/**
+ * The content library: stories, feelings cards and heroes.
+ *
+ * Three kinds of writing that are not words, sharing one workflow
+ * (`draft -> ready_for_review -> published`) and one rule: the learner app
+ * reads published rows only, and that is enforced by Row Level Security, not
+ * by these types (CLAUDE.md rule 2).
+ *
+ * Every one of them carries `sources`: an ayah says surah:ayah and keeps the
+ * Arabic exactly as Tanzil has it, a hadith names its collection, number and
+ * grading, and anything from the seerah names the book or the scholar.
+ */
+interface ContentRow {
+  id: Uuid;
+  status: ContentStatus;
+  created_by: Uuid | null;
+  reviewed_by: Uuid | null;
+  published_at: Timestamp | null;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+  sources: WordSources;
+}
+
+/** A story from the Quran, the seerah or Islamic history (spec 3.4). */
+export interface Story extends ContentRow {
+  slug: string;
+  title_en: string;
+  title_bn: string;
+  /** One line, for the shelf. */
+  blurb_en: string;
+  blurb_bn: string;
+  /** The story itself. Paragraphs separated by a blank line. */
+  body_en: string;
+  body_bn: string;
+  /** How long it takes to read. Short, by design. */
+  minutes: number | null;
+  /** The place that unlocks it, or null when it is open from the start. */
+  region: string | null;
+  sort_order: number;
+  narration_path: string | null;
+  illustration_path: string | null;
+}
+
+/** An ayah a story quotes, exactly as stored. */
+export interface StoryAyah {
+  id: Uuid;
+  story_id: Uuid;
+  surah: number;
+  ayah: number;
+  /** Arabic with full harakat, from Tanzil. Never normalised. */
+  arabic_text: string;
+  translation_en: string | null;
+  translation_bn: string | null;
+  translation_source: string | null;
+  sort_order: number;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+/** A story with the ayahs it quotes — how the learner app reads one. */
+export interface PublishedStory extends Story {
+  status: 'published';
+  story_ayahs: StoryAyah[];
+}
+
+/** One of the words on the jar. A label, not content (spec 3.5). */
+export interface Feeling {
+  key: string;
+  label_en: string;
+  label_bn: string;
+  /** A heavy feeling: the card points gently towards someone to talk to. */
+  heavy: boolean;
+  sort_order: number;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+/** What a feeling opens: an ayah, what it teaches, something positive. */
+export interface FeelingCard extends ContentRow {
+  feeling: string;
+  surah: number;
+  ayah: number;
+  /** Arabic with full harakat, from Tanzil. Never normalised. */
+  arabic_text: string;
+  translation_en: string;
+  translation_bn: string;
+  translation_source: string | null;
+  lesson_en: string;
+  lesson_bn: string;
+  comfort_en: string;
+  comfort_bn: string;
+  sort_order: number;
+}
+
+/** Someone a learner is told they remind Hudhud of (spec 3.6). */
+export interface Hero extends ContentRow {
+  slug: string;
+  name_en: string;
+  name_bn: string;
+  /** When they lived, in words. */
+  era_en: string;
+  era_bn: string;
+  trait: HeroTrait;
+  /** The line Hudhud says. */
+  because_en: string;
+  because_bn: string;
+  /** The story behind it, one or two minutes. */
+  body_en: string;
+  body_bn: string;
+  narration_path: string | null;
+  illustration_path: string | null;
+  sort_order: number;
+}
+
+/** A note a reviewer left on a story, a feelings card or a hero. */
+export interface ContentComment {
+  id: Uuid;
+  /** The table the comment is about. */
+  kind: 'stories' | 'feeling_cards' | 'heroes';
+  target_id: Uuid;
+  author_id: Uuid | null;
+  body: string;
+  created_at: Timestamp;
 }
 
 export interface ReviewComment {

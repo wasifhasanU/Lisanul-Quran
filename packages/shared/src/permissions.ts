@@ -1,5 +1,5 @@
 import { CONTENT_ROLES, LEARNER_VISIBLE_STATUS } from './constants.js';
-import type { UserRole, WordStatus } from './types.js';
+import type { ContentStatus, UserRole, WordStatus } from './types.js';
 
 /**
  * Mirror of the database's RLS rules, for UI decisions only.
@@ -98,4 +98,85 @@ export function canTransitionWord(
 /** Only admins may publish. */
 export function canPublishWord(role: UserRole | null): boolean {
   return role === 'admin';
+}
+
+// ---------------------------------------------------------------------------
+// The content library: stories, feelings cards and heroes
+//
+// One stage shorter than a word's flow, and one difference that matters: the
+// reviewer — the alem — is the one who publishes, because this content is
+// checked rather than typed by the portal's editors. Mirrors
+// public.can_write_content() and friends in the database.
+// ---------------------------------------------------------------------------
+
+/** Which content statuses a given viewer may read. `null` means logged out. */
+export function readableContentStatuses(role: UserRole | null): ContentStatus[] {
+  if (role === null || role === 'learner') return [LEARNER_VISIBLE_STATUS];
+  return ['draft', 'ready_for_review', 'published'];
+}
+
+/** Editors and up may write content; it always starts as a draft. */
+export function canCreateContent(role: UserRole | null): boolean {
+  return isContentRole(role);
+}
+
+/** Who may edit a row while it sits in a given status. */
+export function canEditContent(role: UserRole | null, status: ContentStatus): boolean {
+  switch (role) {
+    case 'admin':
+    case 'reviewer':
+      return true;
+    case 'editor':
+      return status === 'draft';
+    default:
+      return false;
+  }
+}
+
+/** Which status a role may leave behind on a row it is updating. */
+export function canLeaveContentStatus(role: UserRole | null, status: ContentStatus): boolean {
+  switch (role) {
+    case 'admin':
+    case 'reviewer':
+      return true;
+    case 'editor':
+      return status === 'draft' || status === 'ready_for_review';
+    default:
+      return false;
+  }
+}
+
+const CONTENT_TRANSITIONS: Record<
+  Exclude<UserRole, 'learner'>,
+  Array<[ContentStatus, ContentStatus]>
+> = {
+  editor: [['draft', 'ready_for_review']],
+  reviewer: [
+    ['draft', 'ready_for_review'],
+    ['ready_for_review', 'published'],
+    ['ready_for_review', 'draft'],
+    ['published', 'draft'],
+    ['published', 'ready_for_review'],
+  ],
+  admin: [
+    ['draft', 'ready_for_review'],
+    ['ready_for_review', 'published'],
+    ['ready_for_review', 'draft'],
+    ['published', 'draft'],
+    ['published', 'ready_for_review'],
+  ],
+};
+
+export function canTransitionContent(
+  role: UserRole | null,
+  from: ContentStatus,
+  to: ContentStatus,
+): boolean {
+  if (role === null || role === 'learner') return false;
+  return CONTENT_TRANSITIONS[role].some(([f, t]) => f === from && t === to);
+}
+
+/** A reviewer or an admin publishes; an editor never does. */
+export function canPublishContent(role: UserRole | null): boolean {
+  return role === 'reviewer' || role === 'admin';
 }

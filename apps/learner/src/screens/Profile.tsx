@@ -8,8 +8,19 @@ import { useApp } from '../store/app.tsx';
 import { Khatam } from '../ui/Khatam.tsx';
 import { Screen } from '../ui/Screen.tsx';
 
-export function Profile({ onVault }: { onVault: () => void }) {
-  const { words, progress, stats, settings, gifts, regions } = useApp();
+export function Profile({
+  onVault,
+  onStories,
+  onJar,
+  onHeroes,
+}: {
+  onVault: () => void;
+  onStories: () => void;
+  onJar: () => void;
+  onHeroes: () => void;
+}) {
+  const { words, progress, stats, settings, gifts, regions, stories, metHeroes, savedCards } =
+    useApp();
   const language = settings.language;
   const now = new Date();
 
@@ -52,27 +63,87 @@ export function Profile({ onVault }: { onVault: () => void }) {
         </p>
       )}
 
-      <button
-        type="button"
-        onClick={onVault}
-        data-testid="open-vault"
-        className="card mt-6 flex w-full items-center gap-4 px-5 py-4 text-start"
-      >
-        <Khatam size={36} fill={gifts.length > 0 ? 'foil' : 'none'} strokeWidth={5} />
-        <span className="flex-1">
-          <span className="block text-sm font-semibold">
-            {language === 'bn' ? 'উপহার সংগ্রহ' : 'Gift Vault'}
-          </span>
-          <span className="mt-0.5 block text-[11px] text-muted">
-            {language === 'bn'
-              ? `${digits(gifts.length, language)}টি উপহার · পাসপোর্টে ${digits(stamped, language)}টি ছাপ`
-              : `${digits(gifts.length, language)} gifts · ${digits(stamped, language)} passport stamps`}
-          </span>
-        </span>
-        <span aria-hidden="true" className="text-muted">
-          →
-        </span>
-      </button>
+      <nav className="mt-6 space-y-3">
+        <button
+          type="button"
+          onClick={onVault}
+          data-testid="open-vault"
+          className="card flex w-full items-center gap-4 px-5 py-4 text-start"
+        >
+          <Khatam size={36} fill={gifts.length > 0 ? 'foil' : 'none'} strokeWidth={5} />
+          <Label
+            title={language === 'bn' ? 'উপহার সংগ্রহ' : 'Gift Vault'}
+            note={
+              language === 'bn'
+                ? `${digits(gifts.length, language)}টি উপহার · পাসপোর্টে ${digits(stamped, language)}টি ছাপ`
+                : `${digits(gifts.length, language)} gifts · ${digits(stamped, language)} passport stamps`
+            }
+          />
+        </button>
+
+        <button
+          type="button"
+          onClick={onStories}
+          data-testid="open-stories"
+          className="card flex w-full items-center gap-4 px-5 py-4 text-start"
+        >
+          <Mark name="stories" />
+          <Label
+            title={language === 'bn' ? 'গল্পের তাক' : 'Stories'}
+            note={
+              stories.length === 0
+                ? language === 'bn'
+                  ? 'এখনও কোনো গল্প প্রকাশিত হয়নি'
+                  : 'No stories published yet'
+                : language === 'bn'
+                  ? `${digits(stories.length, language)}টি গল্প`
+                  : `${digits(stories.length, language)} ${stories.length === 1 ? 'story' : 'stories'}`
+            }
+          />
+        </button>
+
+        <button
+          type="button"
+          onClick={onJar}
+          data-testid="open-jar"
+          className="card flex w-full items-center gap-4 px-5 py-4 text-start"
+        >
+          <Mark name="jar" />
+          <Label
+            title={language === 'bn' ? 'অনুভূতির কলস' : 'Feelings Jar'}
+            note={
+              savedCards.length > 0
+                ? language === 'bn'
+                  ? `${digits(savedCards.length, language)}টি কার্ড রাখা আছে`
+                  : `${digits(savedCards.length, language)} cards kept`
+                : language === 'bn'
+                  ? 'সবসময় খোলা'
+                  : 'Always open'
+            }
+          />
+        </button>
+
+        <button
+          type="button"
+          onClick={onHeroes}
+          data-testid="open-heroes"
+          className="card flex w-full items-center gap-4 px-5 py-4 text-start"
+        >
+          <Mark name="heroes" />
+          <Label
+            title={language === 'bn' ? 'যাঁদের কথা মনে পড়েছে' : 'Heroes'}
+            note={
+              metHeroes.length === 0
+                ? language === 'bn'
+                  ? 'এখনও কেউ নেই'
+                  : 'Nobody yet'
+                : language === 'bn'
+                  ? `${digits(metHeroes.length, language)} জন`
+                  : `${digits(metHeroes.length, language)} ${metHeroes.length === 1 ? 'person' : 'people'}`
+            }
+          />
+        </button>
+      </nav>
 
       <section className="card mt-6 px-5 py-6">
         <h2 className="text-sm font-semibold">
@@ -110,5 +181,51 @@ export function Profile({ onVault }: { onVault: () => void }) {
         )}
       </section>
     </Screen>
+  );
+}
+
+/** The title and one line under it, the same shape on every row of the hub. */
+function Label({ title, note }: { title: string; note: string }) {
+  return (
+    <>
+      <span className="flex-1">
+        <span className="block text-sm font-semibold">{title}</span>
+        <span className="mt-0.5 block text-[11px] text-muted">{note}</span>
+      </span>
+      <span aria-hidden="true" className="text-muted">
+        →
+      </span>
+    </>
+  );
+}
+
+/**
+ * The small marks on the hub: an open book, a jar, a star.
+ *
+ * Drawn here in the same thin line as the tab bar's, so the app owes nothing
+ * to an icon set and the four rows read as one set of things.
+ */
+function Mark({ name }: { name: 'stories' | 'jar' | 'heroes' }) {
+  const paths: Record<typeof name, string> = {
+    stories: 'M12 6.5C10.5 5.2 8.4 4.6 6 4.6V17c2.4 0 4.5.6 6 1.9 1.5-1.3 3.6-1.9 6-1.9V4.6c-2.4 0-4.5.6-6 1.9Zm0 0v12.4',
+    jar: 'M9 4.5h6M8.5 7.2h7A2.5 2.5 0 0 1 18 9.7V17a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 17V9.7a2.5 2.5 0 0 1 2.5-2.5Zm-2 6h11',
+    heroes: 'M12 4.5l1.9 4.4 4.6.4-3.5 3 1 4.6L12 14.5l-3.9 2.4 1-4.6-3.5-3 4.6-.4L12 4.5Z',
+  };
+
+  return (
+    <span
+      aria-hidden="true"
+      className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gold-soft/50"
+    >
+      <svg viewBox="0 0 24 24" width={19} height={19} fill="none">
+        <path
+          d={paths[name]}
+          stroke="var(--gold)"
+          strokeWidth={1.4}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
   );
 }

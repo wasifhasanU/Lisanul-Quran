@@ -7,10 +7,13 @@ import type { Gift } from './domain/gifts.ts';
 import { isTeachable } from './domain/teachable.ts';
 import { WORDS_PER_LESSON } from './domain/lesson.ts';
 import type { LessonScore } from './domain/xp.ts';
+import type { Hero } from '@lisanul/shared';
 import type { LearnerWord } from './data/types.ts';
 import { AppProvider, useApp } from './store/app.tsx';
 import { Credits } from './components/Credits.tsx';
+import { Heroes } from './screens/Heroes.tsx';
 import { Home } from './screens/Home.tsx';
+import { Jar } from './screens/Jar.tsx';
 import { Khatam } from './ui/Khatam.tsx';
 import { Lesson } from './screens/Lesson.tsx';
 import { LessonComplete } from './screens/LessonComplete.tsx';
@@ -18,6 +21,7 @@ import { copy } from './copy.ts';
 import { Onboarding } from './screens/Onboarding.tsx';
 import { Profile } from './screens/Profile.tsx';
 import { Settings } from './screens/Settings.tsx';
+import { Stories } from './screens/Stories.tsx';
 import { Vault } from './screens/Vault.tsx';
 import { WordBank } from './screens/WordBank.tsx';
 import { Banner } from './ui/Banner.tsx';
@@ -31,6 +35,9 @@ type Route =
   | { name: 'settings' }
   | { name: 'credits' }
   | { name: 'vault' }
+  | { name: 'stories' }
+  | { name: 'jar' }
+  | { name: 'heroes' }
   | { name: 'lesson'; lessonId: string; words: LearnerWord[]; review: boolean }
   | {
       name: 'complete';
@@ -40,6 +47,8 @@ type Route =
       review: boolean;
       /** What this lesson earned, if anything. Usually nothing. */
       given: Gift[];
+      /** Someone this moment reminded Hudhud of. Rarely anyone. */
+      met: Hero | null;
     }
   /** Hudhud flying on to the next place, after the last lesson of one. */
   | { name: 'flight'; to: RegionPlan };
@@ -53,8 +62,18 @@ export function App() {
 }
 
 function Shell() {
-  const { ready, settings, words, regions, stats, progress, usingFixtures, offline, awardGifts } =
-    useApp();
+  const {
+    ready,
+    settings,
+    words,
+    regions,
+    stats,
+    progress,
+    usingFixtures,
+    offline,
+    awardGifts,
+    markMoment,
+  } = useApp();
   const [route, setRoute] = useState<Route>({ name: 'home' });
 
   const dueWords = useMemo(() => {
@@ -130,6 +149,7 @@ function Shell() {
                 review: true,
               })
             }
+            onJar={() => setRoute({ name: 'jar' })}
           />
         )}
 
@@ -149,7 +169,10 @@ function Shell() {
                   ? null
                   : finishedLesson(journey, lessonId, regions, accuracy(score) === 1);
                 const given = finished ? await awardGifts(finished) : [];
-                setRoute({ name: 'complete', lessonId, score, earnedXp, review, given });
+                // Who, if anyone, this moment reminded Hudhud of. Nearly
+                // always nobody, which is what keeps it worth something.
+                const met = await markMoment(score);
+                setRoute({ name: 'complete', lessonId, score, earnedXp, review, given, met });
               })();
             }}
             onQuit={() => setRoute({ name: 'home' })}
@@ -162,6 +185,7 @@ function Shell() {
             score={route.score}
             earnedXp={route.earnedXp}
             given={route.given}
+            met={route.met}
             onDone={() => {
               // The last lesson of a place: Hudhud flies on to the next one
               // rather than walking back onto the path.
@@ -182,10 +206,23 @@ function Shell() {
 
         {route.name === 'bank' && <WordBank key="bank" />}
         {route.name === 'profile' && (
-          <Profile key="profile" onVault={() => setRoute({ name: 'vault' })} />
+          <Profile
+            key="profile"
+            onVault={() => setRoute({ name: 'vault' })}
+            onStories={() => setRoute({ name: 'stories' })}
+            onJar={() => setRoute({ name: 'jar' })}
+            onHeroes={() => setRoute({ name: 'heroes' })}
+          />
         )}
         {route.name === 'vault' && (
           <Vault key="vault" onBack={() => setRoute({ name: 'profile' })} />
+        )}
+        {route.name === 'stories' && (
+          <Stories key="stories" onBack={() => setRoute({ name: 'profile' })} />
+        )}
+        {route.name === 'jar' && <Jar key="jar" onBack={() => setRoute({ name: 'profile' })} />}
+        {route.name === 'heroes' && (
+          <Heroes key="heroes" onBack={() => setRoute({ name: 'profile' })} />
         )}
         {route.name === 'settings' && (
           <Settings key="settings" onCredits={() => setRoute({ name: 'credits' })} />

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { FIXTURE_WORDS } from '../data/fixtures.ts';
 import { giftsFor, type Finished } from '../domain/gifts.ts';
+import type { Hero } from '@lisanul/shared';
 import type { LessonScore } from '../domain/xp.ts';
 
 /** The end of a lesson, when the lesson earned something. */
@@ -40,10 +41,16 @@ beforeEach(async () => {
 });
 
 /** Shows the screen, and waits for the learner's own language to arrive. */
-async function show(given = gifts) {
+async function show(given = gifts, met: Hero | null = null) {
   render(
     <AppProvider>
-      <LessonComplete score={score} earnedXp={30} given={given} onDone={() => undefined} />
+      <LessonComplete
+        score={score}
+        earnedXp={30}
+        given={given}
+        met={met}
+        onDone={() => undefined}
+      />
     </AppProvider>,
   );
   await screen.findByText('Lesson complete', {}, { timeout: 10_000 });

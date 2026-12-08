@@ -4,6 +4,7 @@ import { Credits } from './components/Credits.tsx';
 import { SignIn } from './screens/SignIn.tsx';
 import { WordsList } from './screens/WordsList.tsx';
 import { WordEditor } from './screens/WordEditor.tsx';
+import { ContentLibrary } from './screens/ContentLibrary.tsx';
 import { SurahNames } from './screens/SurahNames.tsx';
 import { Users } from './screens/Users.tsx';
 import { SessionProvider, useSession } from './session.tsx';
@@ -26,6 +27,9 @@ type Page =
   | 'variants'
   | 'translit'
   | 'surahs'
+  | 'stories'
+  | 'feelings'
+  | 'heroes'
   | 'users'
   | 'fonts'
   | 'credits';
@@ -120,6 +124,22 @@ function Portal() {
             >
               {t.surahNames}
             </Tab>
+            {(['stories', 'feelings', 'heroes'] as const).map((id) => (
+              <Tab
+                key={id}
+                on={page === id}
+                onClick={() => {
+                  setPage(id);
+                  setOpen(null);
+                }}
+              >
+                {id === 'stories'
+                  ? t.content.stories
+                  : id === 'feelings'
+                    ? t.content.feelingCards
+                    : t.content.heroes}
+              </Tab>
+            ))}
             {session.role === 'admin' && (
               <Tab
                 on={page === 'users'}
@@ -179,6 +199,12 @@ function Portal() {
         <WordEditor word={open} onClose={() => setOpen(null)} onSaved={() => void refresh()} />
       ) : page === 'surahs' ? (
         <SurahNames />
+      ) : page === 'stories' ? (
+        <ContentLibrary key="stories" kind="stories" />
+      ) : page === 'feelings' ? (
+        <ContentLibrary key="feeling_cards" kind="feeling_cards" />
+      ) : page === 'heroes' ? (
+        <ContentLibrary key="heroes" kind="heroes" />
       ) : page === 'users' ? (
         <Users />
       ) : page === 'fonts' ? (

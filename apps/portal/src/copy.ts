@@ -89,7 +89,125 @@ export interface PortalCopy {
   /** Surah names page. */
   surahNameHint: string;
   banglaName: string;
+  /** The content library: stories, feelings cards and heroes. */
+  content: ContentCopy;
 }
+
+/**
+ * The library's own words.
+ *
+ * Kept apart from the rest so the shape of the library is readable in one
+ * place. None of it is Quranic content: these are the labels of the tool.
+ */
+export interface ContentCopy {
+  library: string;
+  stories: string;
+  feelingCards: string;
+  heroes: string;
+  newStory: string;
+  newCard: string;
+  newHero: string;
+  draft: string;
+  readyForReview: string;
+  published: string;
+  nothingYet: string;
+  startHint: string;
+  untitled: string;
+  slug: string;
+  slugHint: string;
+  title: string;
+  blurb: string;
+  body: string;
+  bodyHint: string;
+  minutes: string;
+  unlockedAt: string;
+  openFromStart: string;
+  feeling: string;
+  heavyFeeling: string;
+  arabicText: string;
+  arabicHint: string;
+  translation: string;
+  translationSource: string;
+  lesson: string;
+  comfort: string;
+  name: string;
+  era: string;
+  eraHint: string;
+  trait: string;
+  because: string;
+  becauseHint: string;
+  traits: Record<string, string>;
+  source: string;
+  sourceHint: string;
+  ayahsInStory: string;
+  ayahsHint: string;
+  addAyah: string;
+  removeAyah: string;
+  sendForReview: string;
+  comments: string;
+  noComments: string;
+  addComment: string;
+  reviewHint: string;
+}
+
+const EN_CONTENT: ContentCopy = {
+  library: 'Library',
+  stories: 'Stories',
+  feelingCards: 'Feelings cards',
+  heroes: 'Heroes',
+  newStory: 'New story',
+  newCard: 'New card',
+  newHero: 'New hero',
+  draft: 'Draft',
+  readyForReview: 'Ready for review',
+  published: 'Published',
+  nothingYet: 'Nothing here yet.',
+  startHint: 'Start one, and it stays a draft until an alem has read it.',
+  untitled: 'Untitled',
+  slug: 'Name in the address',
+  slugHint: 'Letters and hyphens. It never changes once learners have it.',
+  title: 'Title',
+  blurb: 'One line for the shelf',
+  body: 'The story',
+  bodyHint: 'Leave a blank line between paragraphs. Two or three minutes to read.',
+  minutes: 'Minutes to read',
+  unlockedAt: 'Unlocked at',
+  openFromStart: 'Open from the start',
+  feeling: 'Feeling',
+  heavyFeeling: 'A heavy feeling: the card points gently to someone to talk to.',
+  arabicText: 'Ayah, in Arabic',
+  arabicHint: 'From Tanzil, with its full harakat. Paste it; never retype it.',
+  translation: 'Meaning',
+  translationSource: 'Whose translation',
+  lesson: 'The short lesson',
+  comfort: 'Something positive',
+  name: 'Name',
+  era: 'When they lived',
+  eraHint: 'In words: a companion of the Prophet, a scholar of Bukhara.',
+  trait: 'Remembered for',
+  because: 'What Hudhud says',
+  becauseHint: 'Your consistency reminds me of ___ during ___',
+  traits: {
+    consistency: 'Consistency',
+    patience: 'Patience',
+    generosity: 'Generosity',
+    returning: 'Coming back',
+    learning: 'Learning quickly',
+  },
+  source: 'Where this came from',
+  sourceHint:
+    'Name the book, the scholar, or the collection, number and grading. Sahih or hasan only.',
+  ayahsInStory: 'Ayahs this story quotes',
+  ayahsHint:
+    'The words a learner already knows are lit inside these, so paste the Arabic exactly as Tanzil has it.',
+  addAyah: 'Add an ayah',
+  removeAyah: 'Remove',
+  sendForReview: 'Send for review',
+  comments: 'Review notes',
+  noComments: 'No notes yet.',
+  addComment: 'Write a note',
+  reviewHint: 'Sending work back has to say what needs fixing.',
+};
 
 const EN: PortalCopy = {
   appName: 'Lisanul Quran — Expert Portal',
@@ -170,6 +288,65 @@ const EN: PortalCopy = {
   surahNameHint:
     'No source names the surahs in Bangla, so these are empty until an expert writes them. The app shows the Latin name until then.',
   banglaName: 'Bangla name',
+  content: EN_CONTENT,
+};
+
+const BN_CONTENT: ContentCopy = {
+  library: 'লাইব্রেরি',
+  stories: 'গল্প',
+  feelingCards: 'অনুভূতির কার্ড',
+  heroes: 'যাঁদের কথা',
+  newStory: 'নতুন গল্প',
+  newCard: 'নতুন কার্ড',
+  newHero: 'নতুন নাম',
+  draft: 'খসড়া',
+  readyForReview: 'পর্যালোচনার জন্য',
+  published: 'প্রকাশিত',
+  nothingYet: 'এখানে এখনও কিছু নেই।',
+  startHint: 'শুরু করুন — আলেম না দেখা পর্যন্ত এটি খসড়াই থাকবে।',
+  untitled: 'শিরোনামহীন',
+  slug: 'ঠিকানার নাম',
+  slugHint: 'ইংরেজি অক্ষর ও হাইফেন। শিক্ষার্থীদের কাছে যাওয়ার পর এটি আর বদলায় না।',
+  title: 'শিরোনাম',
+  blurb: 'এক লাইনের পরিচয়',
+  body: 'গল্পটি',
+  bodyHint: 'প্যারার মাঝে একটি খালি লাইন দিন। পড়তে দুই-তিন মিনিট।',
+  minutes: 'পড়তে কত মিনিট',
+  unlockedAt: 'যেখানে খুলবে',
+  openFromStart: 'শুরু থেকেই খোলা',
+  feeling: 'অনুভূতি',
+  heavyFeeling: 'ভারী অনুভূতি: কার্ডটি কাউকে বলার কথা মৃদুভাবে মনে করিয়ে দেবে।',
+  arabicText: 'আয়াত, আরবিতে',
+  arabicHint: 'তানজিল থেকে, পূর্ণ হরকতসহ। কপি করে বসান, হাতে লিখবেন না।',
+  translation: 'অর্থ',
+  translationSource: 'কার অনুবাদ',
+  lesson: 'সংক্ষিপ্ত শিক্ষা',
+  comfort: 'একটি ইতিবাচক কথা',
+  name: 'নাম',
+  era: 'কোন সময়ের',
+  eraHint: 'কথায়: নবীজির একজন সাহাবি, বুখারার একজন আলেম।',
+  trait: 'যে গুণের জন্য',
+  because: 'হুদহুদ যা বলবে',
+  becauseHint: 'তোমার নিয়মিততা আমাকে ___ এর কথা মনে করিয়ে দেয়, যখন ___',
+  traits: {
+    consistency: 'নিয়মিততা',
+    patience: 'ধৈর্য',
+    generosity: 'দানশীলতা',
+    returning: 'ফিরে আসা',
+    learning: 'দ্রুত শেখা',
+  },
+  source: 'কোথা থেকে নেওয়া',
+  sourceHint: 'বইয়ের নাম, আলেমের নাম, বা সংকলন-নম্বর-মান লিখুন। কেবল সহিহ বা হাসান।',
+  ayahsInStory: 'গল্পে যে আয়াতগুলো আছে',
+  ayahsHint:
+    'শিক্ষার্থীর জানা শব্দগুলো এই আয়াতে জ্বলে উঠবে, তাই আরবিটা তানজিল থেকে হুবহু বসান।',
+  addAyah: 'আয়াত যোগ করুন',
+  removeAyah: 'সরান',
+  sendForReview: 'পর্যালোচনায় পাঠান',
+  comments: 'পর্যালোচনার নোট',
+  noComments: 'এখনও কোনো নোট নেই।',
+  addComment: 'একটি নোট লিখুন',
+  reviewHint: 'ফেরত পাঠালে কী ঠিক করতে হবে তা লিখতে হবে।',
 };
 
 const BN: PortalCopy = {
@@ -251,6 +428,7 @@ const BN: PortalCopy = {
   surahNameHint:
     'কোনো উৎসে সূরার বাংলা নাম নেই, তাই বিশেষজ্ঞ না লেখা পর্যন্ত এগুলো খালি। ততক্ষণ অ্যাপ ল্যাটিন নাম দেখায়।',
   banglaName: 'বাংলা নাম',
+  content: BN_CONTENT,
 };
 
 export function copy(language: Locale): PortalCopy {

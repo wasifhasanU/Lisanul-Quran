@@ -4,13 +4,16 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
-import type { JourneyRegion, Surah } from '@lisanul/shared';
+import type { Feeling, FeelingCard, Hero, JourneyRegion, PublishedStory, Surah } from '@lisanul/shared';
+import { loadFeelingCards, loadFeelings, loadHeroes, loadStories } from '../data/content.ts';
 import { FIXTURE_WORDS, fixturesEnabled } from '../data/fixtures.ts';
 import { loadPublishedWords, loadRegions, loadSurahs } from '../data/words.ts';
 import { giftsFor, type Finished, type Gift } from '../domain/gifts.ts';
+import { cameBack, heroForMoment, perfectRunAfter, type Moment } from '../domain/heroes.ts';
 import type { LearnerWord } from '../data/types.ts';
 import { review, type Grade } from '../domain/srs.ts';
 import { earnFeather, recordActivity, restoreStreak, toLocalDate } from '../domain/streak.ts';
@@ -21,14 +24,22 @@ import {
   defaultStats,
   getAllProgress,
   getGifts,
+  getMetHeroes,
+  getSavedCards,
   getSettings,
   getStats,
   keepGifts,
   markGiftSeen,
+  markHeroSeen,
+  meetHero,
   newProgress,
   putProgress,
+  saveCard,
   saveSettings,
   saveStats,
+  unsaveCard,
+  type MetHero,
+  type SavedCard,
   type Settings,
   type Stats,
   type StoredGift,
@@ -65,6 +76,27 @@ interface AppState {
   /** Marks a word as introduced, so it counts as "learned". */
   introduceWord: (wordId: string) => Promise<void>;
   completeLesson: (lessonId: string, score: LessonScore) => Promise<number>;
+  /**
+   * The content library, published only, read from the device when the
+   * network is gone. Empty until the experts publish, which is correct.
+   */
+  stories: PublishedStory[];
+  feelings: Feeling[];
+  feelingCards: FeelingCard[];
+  heroes: Hero[];
+  /** The people this learner has been told about, and whether they looked. */
+  metHeroes: MetHero[];
+  /** Cards kept from the jar. Only ids and when: the writing stays published. */
+  savedCards: SavedCard[];
+  keepCard: (id: string, feeling: string) => Promise<void>;
+  letCardGo: (id: string) => Promise<void>;
+  seeHero: (slug: string) => Promise<void>;
+  /**
+   * Whether what just happened is worth telling the learner about someone,
+   * and who. Null nearly always, and null for certain while nothing is
+   * published.
+   */
+  markMoment: (score: LessonScore) => Promise<Hero | null>;
   /** Every gift this device has been given, newest first in the vault. */
   gifts: StoredGift[];
   /** Hands over whatever a finished lesson has earned, once. */
@@ -90,23 +122,64 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [stats, setStats] = useState<Stats>(defaultStats());
   const [progress, setProgress] = useState<Map<string, WordProgress>>(new Map());
   const [gifts, setGifts] = useState<StoredGift[]>([]);
+  const [stories, setStories] = useState<PublishedStory[]>([]);
+  const [feelings, setFeelings] = useState<Feeling[]>([]);
+  const [feelingCards, setFeelingCards] = useState<FeelingCard[]>([]);
+  const [heroes, setHeroes] = useState<Hero[]>([]);
+  const [metHeroes, setMetHeroes] = useState<MetHero[]>([]);
+  const [savedCards, setSavedCards] = useState<SavedCard[]>([]);
+
+  /**
+   * The stats as they stand, outside React's state.
+   *
+   * Everything that changes them reads this and writes a whole new row, rather
+   * than computing inside a `setStats` updater: React is free to call an
+   * updater more than once, which would count a streak or a run of perfect
+   * lessons twice.
+   */
+  const statsRef = useRef<Stats>(defaultStats());
+  const applyStats = useCallback((next: Stats) => {
+    statsRef.current = next;
+    setStats(next);
+    void saveStats(next);
+  }, []);
+
+  /**
+   * The library, outside React's state as well, so the callbacks that read it
+   * keep the same identity from render to render. A caller may then use them
+   * in an effect without the effect firing again every time a hero loads.
+   */
+  const heroesRef = useRef<Hero[]>([]);
+  const metRef = useRef<MetHero[]>([]);
+
+  const rememberMet = useCallback((met: MetHero[]) => {
+    metRef.current = met;
+    setMetHeroes(met);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
 
     void (async () => {
-      const [loadedSettings, loadedStats, loadedProgress, loadedGifts] = await Promise.all([
-        getSettings(),
-        getStats(),
-        getAllProgress(),
-        getGifts(),
-      ]);
+      const [loadedSettings, loadedStats, loadedProgress, loadedGifts, met, keptCards] =
+        await Promise.all([
+          getSettings(),
+          getStats(),
+          getAllProgress(),
+          getGifts(),
+          getMetHeroes(),
+          getSavedCards(),
+        ]);
       if (cancelled) return;
 
       setSettings(loadedSettings);
+      statsRef.current = loadedStats;
       setStats(loadedStats);
       setProgress(new Map(loadedProgress.map((row) => [row.wordId, row])));
       setGifts(loadedGifts);
+      metRef.current = met;
+      setMetHeroes(met);
+      setSavedCards(keptCards);
 
       const result = await loadPublishedWords();
       if (cancelled) return;
@@ -121,6 +194,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // names and colours the app was built with.
       void loadRegions().then((loaded) => {
         if (!cancelled) setRegions(loaded);
+      });
+
+      // The content library, the same way: a story that has not arrived yet
+      // costs the shelf one row, so nothing here holds up the path.
+      void loadStories().then((loaded) => {
+        if (!cancelled) setStories(loaded);
+      });
+      void loadFeelings().then((loaded) => {
+        if (!cancelled) setFeelings(loaded);
+      });
+      void loadFeelingCards().then((loaded) => {
+        if (!cancelled) setFeelingCards(loaded);
+      });
+      void loadHeroes().then((loaded) => {
+        if (cancelled) return;
+        heroesRef.current = loaded;
+        setHeroes(loaded);
       });
 
       // Fixtures only step in when the database genuinely has nothing and the
@@ -169,28 +259,90 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const completeLesson = useCallback(async (lessonId: string, score: LessonScore) => {
-    const now = new Date();
-    const earned = lessonXp(score);
-    const today = toLocalDate(now);
+  /**
+   * What the lesson just finished looked like, in the terms a hero moment is
+   * read from. Kept in a ref rather than in state because it is read once,
+   * right after the lesson, and nothing on screen depends on it.
+   */
+  const lastMoment = useRef<Moment | null>(null);
 
-    let nextStats: Stats = defaultStats();
-    setStats((current) => {
-      nextStats = {
+  const completeLesson = useCallback(
+    async (lessonId: string, score: LessonScore) => {
+      const now = new Date();
+      const earned = lessonXp(score);
+      const today = toLocalDate(now);
+      const current = statsRef.current;
+
+      const streak = recordActivity(current.streak, now);
+      const perfectRun = perfectRunAfter(current.perfectRun, score);
+
+      lastMoment.current = {
+        streak: streak.current,
+        perfectRun,
+        cameBack: cameBack(current.streak, streak),
+        score,
+      };
+
+      applyStats({
         ...current,
         xp: current.xp + earned,
         xpByDate: { ...current.xpByDate, [today]: (current.xpByDate[today] ?? 0) + earned },
-        streak: recordActivity(current.streak, now),
+        streak,
+        perfectRun,
         lessonsCompleted: current.lessonsCompleted.includes(lessonId)
           ? current.lessonsCompleted
           : [...current.lessonsCompleted, lessonId],
-      };
-      void saveStats(nextStats);
-      return nextStats;
-    });
+      });
 
-    return earned;
+      return earned;
+    },
+    [applyStats],
+  );
+
+  /**
+   * Whether this moment is worth telling the learner about someone.
+   *
+   * Rare on purpose: at most one person a week, and only after something that
+   * genuinely stands out (see `domain/heroes.ts`). Nothing is ever shown while
+   * nothing is published, and that is not an error.
+   */
+  const markMoment = useCallback(
+    async (score: LessonScore): Promise<Hero | null> => {
+      const moment: Moment = lastMoment.current ?? {
+        streak: statsRef.current.streak.current,
+        perfectRun: statsRef.current.perfectRun,
+        cameBack: false,
+        score,
+      };
+      lastMoment.current = null;
+
+      const hero = heroForMoment(moment, heroesRef.current, metRef.current, new Date());
+      if (!hero) return null;
+
+      await meetHero(hero.slug, hero.trait);
+      rememberMet(await getMetHeroes());
+      return hero;
+    },
+    [rememberMet],
+  );
+
+  const keepCard = useCallback(async (id: string, feeling: string) => {
+    await saveCard(id, feeling);
+    setSavedCards(await getSavedCards());
   }, []);
+
+  const letCardGo = useCallback(async (id: string) => {
+    await unsaveCard(id);
+    setSavedCards(await getSavedCards());
+  }, []);
+
+  const seeHero = useCallback(
+    async (slug: string) => {
+      await markHeroSeen(slug);
+      rememberMet(await getMetHeroes());
+    },
+    [rememberMet],
+  );
 
   /**
    * What a finished lesson earned.
@@ -208,16 +360,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     const earnedFeathers = given.filter((gift) => gift.kind === 'feather').length;
     if (earnedFeathers > 0) {
-      setStats((current) => {
-        let streak = current.streak;
-        for (let i = 0; i < earnedFeathers; i++) streak = earnFeather(streak);
-        const next = { ...current, streak };
-        void saveStats(next);
-        return next;
-      });
+      let streak = statsRef.current.streak;
+      for (let i = 0; i < earnedFeathers; i++) streak = earnFeather(streak);
+      applyStats({ ...statsRef.current, streak });
     }
     return given;
-  }, []);
+  }, [applyStats]);
 
   const seeGift = useCallback(async (id: string) => {
     await markGiftSeen(id);
@@ -226,24 +374,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   /** Spends a feather on the streak that is waiting, if one still is. */
   const restore = useCallback(async () => {
-    setStats((current) => {
-      const streak = restoreStreak(current.streak, new Date());
-      if (streak === current.streak) return current;
-      const next = { ...current, streak };
-      void saveStats(next);
-      return next;
-    });
-  }, []);
+    const current = statsRef.current;
+    const streak = restoreStreak(current.streak, new Date());
+    if (streak === current.streak) return;
+    applyStats({ ...current, streak });
+  }, [applyStats]);
 
   const resetEverything = useCallback(async () => {
     const { clearAll } = await import('./db.ts');
     await clearAll();
     setSettings(DEFAULT_SETTINGS);
+    statsRef.current = defaultStats();
     setStats(defaultStats());
     setProgress(new Map());
     setSurahs(new Map());
+    setHeroes([]);
     setGifts([]);
-  }, []);
+    heroesRef.current = [];
+    rememberMet([]);
+    setSavedCards([]);
+  }, [rememberMet]);
 
   const xpToday = stats.xpByDate[toLocalDate(new Date())] ?? 0;
 
@@ -267,6 +417,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       awardGifts,
       markGiftSeen: seeGift,
       restoreStreak: restore,
+      stories,
+      feelings,
+      feelingCards,
+      heroes,
+      metHeroes,
+      savedCards,
+      keepCard,
+      letCardGo,
+      seeHero,
+      markMoment,
       xpToday,
       resetEverything,
     }),
@@ -289,6 +449,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       awardGifts,
       seeGift,
       restore,
+      stories,
+      feelings,
+      feelingCards,
+      heroes,
+      metHeroes,
+      savedCards,
+      keepCard,
+      letCardGo,
+      seeHero,
+      markMoment,
       xpToday,
       resetEverything,
     ],

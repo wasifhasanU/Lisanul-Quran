@@ -1,5 +1,12 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { JourneyRegion, Surah } from '@lisanul/shared';
+import type {
+  Feeling,
+  FeelingCard,
+  Hero,
+  JourneyRegion,
+  PublishedStory,
+  Surah,
+} from '@lisanul/shared';
 import type { LearnerWord } from '../data/types.ts';
 import type { Gift } from '../domain/gifts.ts';
 import { newSrsState, type SrsState } from '../domain/srs.ts';
@@ -44,6 +51,12 @@ export interface Stats {
   xpByDate: Record<string, number>;
   streak: StreakState;
   lessonsCompleted: string[];
+  /**
+   * Lessons finished one after another with nothing missed. Only ever read to
+   * decide whether a moment is worth marking (see `domain/heroes.ts`); it is
+   * shown nowhere, and nothing is ever taken away for breaking it.
+   */
+  perfectRun: number;
 }
 
 export interface CachedWord {
@@ -104,6 +117,40 @@ export interface Meta {
   lastSyncedAt: string | null;
 }
 
+/**
+ * The content library, kept on the device.
+ *
+ * Stories, the words on the jar, the cards behind them and the heroes: all of
+ * it published, all of it cached, because a learner who is sad on a train with
+ * no signal should still be able to open the jar (CLAUDE.md rule 5).
+ */
+export interface CachedContent<T> {
+  id: string;
+  row: T;
+  cachedAt: string;
+}
+
+/** A hero a learner has been told about, and when. */
+export interface MetHero {
+  slug: string;
+  trait: string;
+  metAt: string;
+  seen: boolean;
+}
+
+/**
+ * A feelings card the learner kept.
+ *
+ * Only the id of the card and when it was kept: the card itself is published
+ * content and is read from the library, so a keepsake never becomes a second,
+ * stale copy of someone's writing.
+ */
+export interface SavedCard {
+  id: string;
+  feeling: string;
+  savedAt: string;
+}
+
 const db = new Dexie('lisanul-quran') as Dexie & {
   settings: EntityTable<Settings, 'id'>;
   progress: EntityTable<WordProgress, 'wordId'>;
@@ -112,6 +159,12 @@ const db = new Dexie('lisanul-quran') as Dexie & {
   surahs: EntityTable<CachedSurah, 'number'>;
   regions: EntityTable<CachedRegion, 'key'>;
   gifts: EntityTable<StoredGift, 'id'>;
+  stories: EntityTable<CachedContent<PublishedStory>, 'id'>;
+  feelings: EntityTable<CachedContent<Feeling>, 'id'>;
+  feelingCards: EntityTable<CachedContent<FeelingCard>, 'id'>;
+  heroes: EntityTable<CachedContent<Hero>, 'id'>;
+  metHeroes: EntityTable<MetHero, 'slug'>;
+  savedCards: EntityTable<SavedCard, 'id'>;
   audio: EntityTable<CachedAudio, 'key'>;
   meta: EntityTable<Meta, 'id'>;
 };
@@ -145,6 +198,22 @@ db.version(5).stores({
   gifts: 'id, kind, earnedAt',
 });
 
+// The content library: stories, the jar, and the people a learner is told
+// they remind Hudhud of.
+db.version(6).stores({
+  stories: 'id',
+  feelings: 'id',
+  feelingCards: 'id',
+  heroes: 'id',
+  metHeroes: 'slug, trait, metAt',
+});
+
+// Kept cards came with the jar itself, a version later: a learner who had
+// already opened the app keeps everything they had.
+db.version(7).stores({
+  savedCards: 'id, savedAt',
+});
+
 export { db };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -160,7 +229,14 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 export function defaultStats(): Stats {
-  return { id: 'stats', xp: 0, xpByDate: {}, streak: newStreakState(), lessonsCompleted: [] };
+  return {
+    id: 'stats',
+    xp: 0,
+    xpByDate: {},
+    streak: newStreakState(),
+    lessonsCompleted: [],
+    perfectRun: 0,
+  };
 }
 
 export function newProgress(wordId: string, now: Date): WordProgress {
@@ -183,7 +259,13 @@ export async function getStats(): Promise<Stats> {
   if (!stored) return defaultStats();
   // Streaks were kept with freezes before feathers; `readStreak` carries a
   // stored one across without anybody losing what they had.
-  return { ...stored, streak: readStreak(stored.streak) };
+  return {
+    ...stored,
+    streak: readStreak(stored.streak),
+    // Counted only from the version that added it; a learner mid-run before
+    // then simply starts the count there.
+    perfectRun: stored.perfectRun ?? 0,
+  };
 }
 
 /**
@@ -209,6 +291,61 @@ export async function getGifts(): Promise<StoredGift[]> {
 
 export async function markGiftSeen(id: string): Promise<void> {
   await db.gifts.update(id, { seen: true });
+}
+
+// ---------------------------------------------------------------------------
+// The content library on the device
+// ---------------------------------------------------------------------------
+
+type ContentTable = 'stories' | 'feelings' | 'feelingCards' | 'heroes';
+
+/** Replaces what is cached for one kind: the library is small and whole. */
+export async function cacheContent<T extends { id?: string; key?: string }>(
+  table: ContentTable,
+  rows: readonly T[],
+): Promise<void> {
+  const at = new Date().toISOString();
+  const kept = rows.map((row) => ({ id: String(row.id ?? row.key), row, cachedAt: at }));
+  const store = db[table] as unknown as EntityTable<CachedContent<unknown>, 'id'>;
+  await db.transaction('rw', store, async () => {
+    await store.clear();
+    await store.bulkPut(kept);
+  });
+}
+
+export async function getCachedContent<T>(table: ContentTable): Promise<T[]> {
+  const store = db[table] as unknown as EntityTable<CachedContent<T>, 'id'>;
+  return (await store.toArray()).map((entry) => entry.row);
+}
+
+/** The cards a learner kept, newest first. */
+export async function getSavedCards(): Promise<SavedCard[]> {
+  const kept = await db.savedCards.toArray();
+  return kept.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+}
+
+/** Keeps a card, or lets it go again. Keeping twice changes nothing. */
+export async function saveCard(id: string, feeling: string): Promise<void> {
+  await db.savedCards.put({ id, feeling, savedAt: new Date().toISOString() });
+}
+
+export async function unsaveCard(id: string): Promise<void> {
+  await db.savedCards.delete(id);
+}
+
+/** The heroes a learner has already been told about, so names rarely repeat. */
+export async function getMetHeroes(): Promise<MetHero[]> {
+  return db.metHeroes.toArray();
+}
+
+export async function meetHero(slug: string, trait: string): Promise<MetHero> {
+  const met: MetHero = { slug, trait, metAt: new Date().toISOString(), seen: false };
+  await db.metHeroes.put(met);
+  return met;
+}
+
+export async function markHeroSeen(slug: string): Promise<void> {
+  await db.metHeroes.update(slug, { seen: true });
 }
 
 export async function saveStats(stats: Stats): Promise<void> {
@@ -319,6 +456,12 @@ export async function clearAll(): Promise<void> {
     db.regions.clear(),
     db.gifts.clear(),
     db.audio.clear(),
+    db.stories.clear(),
+    db.feelings.clear(),
+    db.feelingCards.clear(),
+    db.heroes.clear(),
+    db.metHeroes.clear(),
+    db.savedCards.clear(),
     db.meta.clear(),
   ]);
 }

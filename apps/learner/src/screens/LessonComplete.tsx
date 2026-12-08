@@ -9,13 +9,18 @@ import { useApp } from '../store/app.tsx';
 import { CelebrationFlight } from '../ui/Flight.tsx';
 import { Khatam, Tick } from '../ui/Khatam.tsx';
 import { GiftFace, ShareGift } from '../ui/GiftView.tsx';
+import { HeroMoment } from '../ui/HeroMoment.tsx';
+import { HeroStory } from './Heroes.tsx';
 import { Mascot } from '../ui/Mascot.tsx';
+import type { Hero } from '@lisanul/shared';
 
 interface Props {
   score: LessonScore;
   earnedXp: number;
   /** What this lesson earned, if anything. Usually nothing. */
   given: Gift[];
+  /** Someone this moment reminded Hudhud of. Rarely anyone (spec 3.6). */
+  met: Hero | null;
   onDone: () => void;
 }
 
@@ -26,8 +31,9 @@ interface Props {
  * meant to feel like something was earned and finished, without fireworks or
  * noise — the tone of the app is a quiet evening's study, not an arcade.
  */
-export function LessonComplete({ score, earnedXp, given, onDone }: Props) {
+export function LessonComplete({ score, earnedXp, given, met, onDone }: Props) {
   const { settings, stats } = useApp();
+  const [reading, setReading] = useState(false);
   const language = settings.language;
   const bn = language === 'bn';
   const streak = displayedStreak(stats.streak, new Date());
@@ -55,6 +61,12 @@ export function LessonComplete({ score, earnedXp, given, onDone }: Props) {
 
   // Nothing missed: Hudhud takes a lap over the top of the screen.
   const perfect = accuracy(score) === 1;
+
+  // Their story, read here and now rather than remembered for later: the
+  // medal is still behind it, and the back arrow comes straight back to it.
+  if (reading && met) {
+    return <HeroStory hero={met} language={language} onBack={() => setReading(false)} />;
+  }
 
   return (
     <div className="tone-dark relative min-h-dvh overflow-hidden">
@@ -97,6 +109,8 @@ export function LessonComplete({ score, earnedXp, given, onDone }: Props) {
           </div>
 
           {given.length > 0 && <Given gifts={given} language={language} />}
+
+          {met && <HeroMoment hero={met} language={language} onRead={() => setReading(true)} />}
 
           <button
             type="button"
