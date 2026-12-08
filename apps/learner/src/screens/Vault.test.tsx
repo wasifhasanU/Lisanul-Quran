@@ -22,6 +22,16 @@ vi.mock('../data/words.ts', () => ({
   loadRegions: async () => [],
 }));
 
+// The content library is not what these tests are about, and a real call
+// would wait on the network before falling back to an empty device.
+vi.mock('../data/content.ts', () => ({
+  loadStories: async () => [],
+  loadChapters: async () => [],
+  loadFeelings: async () => [],
+  loadFeelingCards: async () => [],
+  loadHeroes: async () => [],
+}));
+
 const { Vault } = await import('./Vault.tsx');
 const { AppProvider } = await import('../store/app.tsx');
 const { db, saveSettings } = await import('../store/db.ts');

@@ -23,6 +23,16 @@ vi.mock('./data/words.ts', () => ({
   loadRegions: async () => [],
 }));
 
+// The content library is not what these tests are about, and a real call
+// would wait on the network before falling back to an empty device.
+vi.mock('./data/content.ts', () => ({
+  loadStories: async () => [],
+  loadChapters: async () => [],
+  loadFeelings: async () => [],
+  loadFeelingCards: async () => [],
+  loadHeroes: async () => [],
+}));
+
 const { App } = await import('./App.tsx');
 const { db } = await import('./store/db.ts');
 
@@ -40,30 +50,33 @@ beforeEach(async () => {
 
 describe('completing a lesson', () => {
   it('walks from first open to lesson complete', async () => {
-    const user = userEvent.setup();
+    // `delay: null` keeps a click's steps in one go. With the default, user-event
+    // yields to the event loop between them, and React can replace the node
+    // being clicked halfway through — which is what jsdom then complains about.
+    const user = userEvent.setup({ delay: null });
     render(<App />);
 
     // --- Onboarding: language, then daily goal -----------------------------
     // Bangla is selected to begin with, so the screen opens in Bangla and
     // switches as soon as English is chosen.
-    await user.click(await screen.findByTestId('choose-language-en', {}, { timeout: 10_000 }));
+    await clickFresh(user, 'choose-language-en');
     await screen.findByText('Choose your language');
-    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await clickButton(user, 'Next');
 
     await screen.findByText(/How much time would you like to give the Quran/);
-    await user.click(screen.getByTestId('choose-goal-5'));
-    await user.click(screen.getByRole('button', { name: "Let's begin" }));
+    await clickFresh(user, 'choose-goal-5');
+    await clickButton(user, "Let's begin");
 
     // --- Home: the first lesson is the current one -------------------------
     const firstLesson = await screen.findByTestId('lesson-region-hira-lesson-1');
     expect(firstLesson.dataset.state).toBe('current');
-    await user.click(firstLesson);
+    await clickFresh(user, 'lesson-region-hira-lesson-1');
 
     // --- Re-read a word card before answering anything ---------------------
     // Forward to the second card, back to the first, and the lesson carries on
     // from there. The word must not be counted as new twice.
-    await user.click(await screen.findByTestId('intro-continue'));
-    await user.click(await screen.findByTestId('intro-back'));
+    await clickFresh(user, 'intro-continue');
+    await clickFresh(user, 'intro-back');
     await waitFor(() => expect(screen.queryByTestId('intro-back')).toBeNull());
     expect(screen.getByTestId('intro-progress').textContent).toBe('Word 1 of 5');
 
@@ -93,7 +106,7 @@ describe('completing a lesson', () => {
     // Finishing a lesson starts the streak. The stats row names it.
     expect(screen.getByText('Streak').previousElementSibling?.textContent).toBe('1');
 
-    await user.click(screen.getByTestId('lesson-done'));
+    await clickFresh(user, 'lesson-done');
 
     // Back home, the lesson now reads as done and progress was saved.
     const afterwards = await screen.findByTestId('lesson-region-hira-lesson-1');
@@ -110,8 +123,11 @@ describe('completing a lesson', () => {
  * Clicks something, unless it has already left the screen.
  *
  * Every step is read, then clicked, and a re-render in between leaves the node
- * this test is holding detached. Clicking it then fails deep inside jsdom
- * rather than saying anything useful, so it is checked first.
+ * this test is holding detached. Clicking it then fails deep inside jsdom's
+ * own caret handling — a WrongDocumentError, which says nothing about the app
+ * — so a stale node is simply passed over and the loop reads the screen again.
+ * If the lesson really is stuck, the wait for the completion screen is what
+ * says so.
  */
 async function click(
   user: ReturnType<typeof userEvent.setup>,
@@ -120,14 +136,64 @@ async function click(
   if (!node || !node.isConnected) return;
   try {
     await user.click(node);
-  } catch {
-    // The screen can be replaced while the click is being delivered — the
-    // last answer of a lesson ends it. jsdom then fails somewhere deep in its
-    // selection handling, which says nothing about the app. The loop simply
-    // reads the screen again; if the lesson really is stuck, the wait for the
-    // completion screen below is what says so.
-    if (node.isConnected) throw new Error('the click failed on a live element');
+  } catch (error) {
+    if (isStaleNode(error) || !node.isConnected) return;
+    throw error;
   }
+}
+
+/** Whether a click failed because the node had been replaced under it. */
+function isStaleNode(error: unknown): boolean {
+  return error instanceof Error && error.name === 'WrongDocumentError';
+}
+
+/**
+ * Clicks something by its test id, reading it afresh each try.
+ *
+ * A node read once and clicked a moment later can be replaced in between —
+ * the end of a lesson re-renders while its XP counts up, for one. Holding the
+ * id rather than the node is what makes the click reliable.
+ */
+async function clickWhen(
+  user: ReturnType<typeof userEvent.setup>,
+  what: string,
+  find: () => Element | null,
+): Promise<void> {
+  let last: unknown = null;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    let node: Element | null = null;
+    await waitFor(
+      () => {
+        node = find();
+        expect(node).not.toBeNull();
+      },
+      { timeout: 10_000 },
+    );
+    try {
+      await user.click(node!);
+      return;
+    } catch (error) {
+      if (!isStaleNode(error) && (node as Element | null)?.isConnected) throw error;
+      last = error;
+    }
+  }
+  throw new Error(`could not click ${what}: ${String(last)}`);
+}
+
+/** The same, for something named by its test id. */
+function clickFresh(
+  user: ReturnType<typeof userEvent.setup>,
+  testId: string,
+): Promise<void> {
+  return clickWhen(user, testId, () => screen.queryByTestId(testId));
+}
+
+/** And for a button named by what it says. */
+function clickButton(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+): Promise<void> {
+  return clickWhen(user, name, () => screen.queryByRole('button', { name }));
 }
 
 /** Works out which exercise is on screen and answers it correctly. */

@@ -257,6 +257,34 @@ export interface PublishedStory extends Story {
   story_ayahs: StoryAyah[];
 }
 
+/**
+ * A chapter of Hudhud's own journey (spec 3.2).
+ *
+ * One per place on the path, opened by finishing that place, plus an ending
+ * that stays sealed until the whole journey is walked.
+ */
+export interface Chapter extends ContentRow {
+  slug: string;
+  /** Where this chapter comes in the story, from 1. */
+  number: number;
+  /** The place whose completion opens it. Null means open from the start. */
+  region: string | null;
+  /** The ending. There is only ever one. */
+  is_ending: boolean;
+  title_en: string;
+  title_bn: string;
+  /** The scene itself. Paragraphs separated by a blank line. */
+  body_en: string;
+  body_bn: string;
+  scene_path: string | null;
+  narration_path: string | null;
+}
+
+/** A chapter as the learner app reads one. */
+export interface PublishedChapter extends Chapter {
+  status: 'published';
+}
+
 /** One of the words on the jar. A label, not content (spec 3.5). */
 export interface Feeling {
   key: string;
@@ -310,7 +338,7 @@ export interface Hero extends ContentRow {
 export interface ContentComment {
   id: Uuid;
   /** The table the comment is about. */
-  kind: 'stories' | 'feeling_cards' | 'heroes';
+  kind: 'stories' | 'feeling_cards' | 'heroes' | 'chapters';
   target_id: Uuid;
   author_id: Uuid | null;
   body: string;

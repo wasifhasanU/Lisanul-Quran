@@ -3,6 +3,7 @@ import {
   type Feeling,
   type FeelingCard,
   type Hero,
+  type PublishedChapter,
   type PublishedStory,
 } from '@lisanul/shared';
 import { supabase } from '../supabase.ts';
@@ -110,6 +111,32 @@ export async function loadFeelingCards(): Promise<FeelingCard[]> {
     return cards;
   } catch {
     return (await getCachedContent<FeelingCard>('feelingCards')).filter(isPublished);
+  }
+}
+
+/**
+ * The chapters of Hudhud's own journey.
+ *
+ * Published chapters only, like everything else. Whether a chapter is sealed
+ * is the app's business rather than the database's, because how far along the
+ * path a learner is lives on the device (see the note in the migration).
+ */
+export async function loadChapters(): Promise<PublishedChapter[]> {
+  try {
+    const { data, error } = await withTimeout(
+      supabase
+        .from('chapters')
+        .select('*')
+        .eq('status', LEARNER_VISIBLE_STATUS)
+        .order('number', { ascending: true }),
+    );
+    if (error) throw new Error(error.message);
+
+    const chapters = ((data ?? []) as PublishedChapter[]).filter(isPublished);
+    await cacheContent('chapters', chapters);
+    return chapters;
+  } catch {
+    return (await getCachedContent<PublishedChapter>('chapters')).filter(isPublished);
   }
 }
 

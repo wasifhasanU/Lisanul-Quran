@@ -2,12 +2,13 @@ import { useMemo, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { dueOrder } from './domain/srs.ts';
 import { finishedLesson, leavesRegion, planJourney, type RegionPlan } from './domain/journey.ts';
+import { chapterOpenedBy } from './domain/storyline.ts';
 import { accuracy } from './domain/xp.ts';
 import type { Gift } from './domain/gifts.ts';
 import { isTeachable } from './domain/teachable.ts';
 import { WORDS_PER_LESSON } from './domain/lesson.ts';
 import type { LessonScore } from './domain/xp.ts';
-import type { Hero } from '@lisanul/shared';
+import type { Hero, PublishedChapter } from '@lisanul/shared';
 import type { LearnerWord } from './data/types.ts';
 import { AppProvider, useApp } from './store/app.tsx';
 import { Credits } from './components/Credits.tsx';
@@ -22,6 +23,8 @@ import { Onboarding } from './screens/Onboarding.tsx';
 import { Profile } from './screens/Profile.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { Stories } from './screens/Stories.tsx';
+import { Storyline } from './screens/Storyline.tsx';
+import { Chapter } from './ui/Chapter.tsx';
 import { Vault } from './screens/Vault.tsx';
 import { WordBank } from './screens/WordBank.tsx';
 import { Banner } from './ui/Banner.tsx';
@@ -38,6 +41,12 @@ type Route =
   | { name: 'stories' }
   | { name: 'jar' }
   | { name: 'heroes' }
+  | { name: 'storyline' }
+  /**
+   * The scene finishing a place has just opened, read where it was earned.
+   * `then` is the place Hudhud flies on to afterwards, when there is one.
+   */
+  | { name: 'chapter'; chapter: PublishedChapter; then: RegionPlan | null }
   | { name: 'lesson'; lessonId: string; words: LearnerWord[]; review: boolean }
   | {
       name: 'complete';
@@ -49,6 +58,8 @@ type Route =
       given: Gift[];
       /** Someone this moment reminded Hudhud of. Rarely anyone. */
       met: Hero | null;
+      /** The chapter finishing this place opened, if it finished one. */
+      chapter: PublishedChapter | null;
     }
   /** Hudhud flying on to the next place, after the last lesson of one. */
   | { name: 'flight'; to: RegionPlan };
@@ -73,6 +84,7 @@ function Shell() {
     offline,
     awardGifts,
     markMoment,
+    chapters,
   } = useApp();
   const [route, setRoute] = useState<Route>({ name: 'home' });
 
@@ -111,7 +123,11 @@ function Shell() {
   if (!settings.onboarded) return <Onboarding />;
 
   const language = settings.language;
-  const inLesson = route.name === 'lesson' || route.name === 'complete' || route.name === 'flight';
+  const inLesson =
+    route.name === 'lesson' ||
+    route.name === 'complete' ||
+    route.name === 'flight' ||
+    route.name === 'chapter';
 
   return (
     <div className="min-h-dvh">
@@ -172,7 +188,33 @@ function Shell() {
                 // Who, if anyone, this moment reminded Hudhud of. Nearly
                 // always nobody, which is what keeps it worth something.
                 const met = await markMoment(score);
-                setRoute({ name: 'complete', lessonId, score, earnedXp, review, given, met });
+                // And whether finishing this place opened the next scene of
+                // his own story. The journey is replanned with this lesson in
+                // it, so the last place of all can open the ending.
+                const chapter =
+                  finished?.leftTheRegion && finished.region
+                    ? chapterOpenedBy(
+                        chapters,
+                        finished.region,
+                        planJourney(
+                          words,
+                          [...stats.lessonsCompleted, lessonId],
+                          language,
+                          new Set(progress.keys()),
+                          regions,
+                        ),
+                      )
+                    : null;
+                setRoute({
+                  name: 'complete',
+                  lessonId,
+                  score,
+                  earnedXp,
+                  review,
+                  given,
+                  met,
+                  chapter,
+                });
               })();
             }}
             onQuit={() => setRoute({ name: 'home' })}
@@ -187,12 +229,38 @@ function Shell() {
             given={route.given}
             met={route.met}
             onDone={() => {
-              // The last lesson of a place: Hudhud flies on to the next one
-              // rather than walking back onto the path.
+              // The last lesson of a place: the scene it opened is read here,
+              // where it was earned, and then Hudhud flies on to the next
+              // place rather than walking back onto the path.
               const next = route.review ? null : leavesRegion(journey, route.lessonId);
-              setRoute(next ? { name: 'flight', to: next } : { name: 'home' });
+              if (route.chapter) {
+                setRoute({ name: 'chapter', chapter: route.chapter, then: next });
+              } else {
+                setRoute(next ? { name: 'flight', to: next } : { name: 'home' });
+              }
             }}
           />
+        )}
+
+        {route.name === 'chapter' && (
+          <div key="chapter" className="tone-dark min-h-dvh">
+            <div className="night-glow">
+              <div className="mx-auto w-full max-w-md px-5 pb-12 pt-12">
+                <Chapter chapter={route.chapter} language={language} tone="night" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = route.then;
+                    setRoute(next ? { name: 'flight', to: next } : { name: 'home' });
+                  }}
+                  data-testid="chapter-done"
+                  className="foil mx-auto mt-10 block w-full max-w-xs rounded-2xl px-5 py-3.5 font-display text-base text-[color:var(--night-bg)]"
+                >
+                  {language === 'bn' ? 'চালিয়ে যান' : 'Continue'}
+                </button>
+              </div>
+            </div>
+          </div>
         )}
 
         {route.name === 'flight' && (
@@ -212,6 +280,7 @@ function Shell() {
             onStories={() => setRoute({ name: 'stories' })}
             onJar={() => setRoute({ name: 'jar' })}
             onHeroes={() => setRoute({ name: 'heroes' })}
+            onStoryline={() => setRoute({ name: 'storyline' })}
           />
         )}
         {route.name === 'vault' && (
@@ -223,6 +292,9 @@ function Shell() {
         {route.name === 'jar' && <Jar key="jar" onBack={() => setRoute({ name: 'profile' })} />}
         {route.name === 'heroes' && (
           <Heroes key="heroes" onBack={() => setRoute({ name: 'profile' })} />
+        )}
+        {route.name === 'storyline' && (
+          <Storyline key="storyline" onBack={() => setRoute({ name: 'profile' })} />
         )}
         {route.name === 'settings' && (
           <Settings key="settings" onCredits={() => setRoute({ name: 'credits' })} />

@@ -27,6 +27,7 @@ vi.mock('../data/words.ts', () => ({
 
 vi.mock('../data/content.ts', () => ({
   loadStories: async () => [],
+  loadChapters: async () => [],
   loadFeelings: async () => [],
   loadFeelingCards: async () => [],
   loadHeroes: async () => published.heroes,

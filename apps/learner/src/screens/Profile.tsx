@@ -13,14 +13,26 @@ export function Profile({
   onStories,
   onJar,
   onHeroes,
+  onStoryline,
 }: {
   onVault: () => void;
   onStories: () => void;
   onJar: () => void;
   onHeroes: () => void;
+  onStoryline: () => void;
 }) {
-  const { words, progress, stats, settings, gifts, regions, stories, metHeroes, savedCards } =
-    useApp();
+  const {
+    words,
+    progress,
+    stats,
+    settings,
+    gifts,
+    regions,
+    stories,
+    chapters,
+    metHeroes,
+    savedCards,
+  } = useApp();
   const language = settings.language;
   const now = new Date();
 
@@ -77,6 +89,27 @@ export function Profile({
               language === 'bn'
                 ? `${digits(gifts.length, language)}টি উপহার · পাসপোর্টে ${digits(stamped, language)}টি ছাপ`
                 : `${digits(gifts.length, language)} gifts · ${digits(stamped, language)} passport stamps`
+            }
+          />
+        </button>
+
+        <button
+          type="button"
+          onClick={onStoryline}
+          data-testid="open-storyline"
+          className="card flex w-full items-center gap-4 px-5 py-4 text-start"
+        >
+          <Mark name="storyline" />
+          <Label
+            title={language === 'bn' ? 'হুদহুদের যাত্রা' : 'Hudhud’s journey'}
+            note={
+              chapters.length === 0
+                ? language === 'bn'
+                  ? 'গল্পটি এখনও লেখা হচ্ছে'
+                  : 'The story is still being written'
+                : language === 'bn'
+                  ? `${digits(chapters.length, language)}টি অধ্যায়`
+                  : `${digits(chapters.length, language)} ${chapters.length === 1 ? 'chapter' : 'chapters'}`
             }
           />
         </button>
@@ -205,8 +238,11 @@ function Label({ title, note }: { title: string; note: string }) {
  * Drawn here in the same thin line as the tab bar's, so the app owes nothing
  * to an icon set and the four rows read as one set of things.
  */
-function Mark({ name }: { name: 'stories' | 'jar' | 'heroes' }) {
+function Mark({ name }: { name: 'storyline' | 'stories' | 'jar' | 'heroes' }) {
   const paths: Record<typeof name, string> = {
+    // A path with a bird above it: the journey itself.
+    storyline:
+      'M4 19.5c3-.6 4.6-2.4 6-4.6 1.6-2.5 3.6-4.6 6.6-5.2M14.2 5.6l2.8 1.2 2.8-1.2-1.1 2.7 1.1 2.7-2.8-1.2-2.8 1.2 1.1-2.7-1.1-2.7Z',
     stories: 'M12 6.5C10.5 5.2 8.4 4.6 6 4.6V17c2.4 0 4.5.6 6 1.9 1.5-1.3 3.6-1.9 6-1.9V4.6c-2.4 0-4.5.6-6 1.9Zm0 0v12.4',
     jar: 'M9 4.5h6M8.5 7.2h7A2.5 2.5 0 0 1 18 9.7V17a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 17V9.7a2.5 2.5 0 0 1 2.5-2.5Zm-2 6h11',
     heroes: 'M12 4.5l1.9 4.4 4.6.4-3.5 3 1 4.6L12 14.5l-3.9 2.4 1-4.6-3.5-3 4.6-.4L12 4.5Z',

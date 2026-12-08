@@ -2,7 +2,8 @@ import type { ContentStatus, Feeling, HeroTrait } from '@lisanul/shared';
 import { supabase } from '../supabase.ts';
 
 /**
- * The content library, from the portal: stories, feelings cards and heroes.
+ * The content library, from the portal: stories, feelings cards, heroes and
+ * the chapters of Hudhud's own journey.
  *
  * Everything goes through the signed-in expert's own session, so Row Level
  * Security decides what they may see and change. Nothing here fills a field
@@ -10,9 +11,14 @@ import { supabase } from '../supabase.ts';
  * plausible-looking invented one is a defect (CLAUDE.md rule 1).
  */
 
-export type ContentKind = 'stories' | 'feeling_cards' | 'heroes';
+export type ContentKind = 'stories' | 'feeling_cards' | 'heroes' | 'chapters';
 
-export const CONTENT_KINDS: ContentKind[] = ['stories', 'feeling_cards', 'heroes'];
+export const CONTENT_KINDS: ContentKind[] = [
+  'stories',
+  'feeling_cards',
+  'heroes',
+  'chapters',
+];
 
 interface Common {
   id: string;
@@ -80,7 +86,27 @@ export interface PortalHero extends Common {
   illustration_path: string | null;
 }
 
-export type ContentRow = PortalStory | PortalFeelingCard | PortalHero;
+/**
+ * A chapter of the storyline (spec 3.2).
+ *
+ * Ordered by `number`, not `sort_order`: a chapter's place in the story is
+ * shown to the learner ("Chapter 3"), so it is the thing itself rather than a
+ * shelf's tidiness, and the table has no `sort_order` at all.
+ */
+export interface PortalChapter extends Omit<Common, 'sort_order'> {
+  slug: string;
+  number: number;
+  region: string | null;
+  is_ending: boolean;
+  title_en: string;
+  title_bn: string;
+  body_en: string;
+  body_bn: string;
+  scene_path: string | null;
+  narration_path: string | null;
+}
+
+export type ContentRow = PortalStory | PortalFeelingCard | PortalHero | PortalChapter;
 
 const STORY_SELECT =
   'id, slug, title_en, title_bn, blurb_en, blurb_bn, body_en, body_bn, minutes, region, ' +
@@ -99,10 +125,23 @@ const HERO_SELECT =
   'narration_path, illustration_path, sort_order, status, published_at, sources, ' +
   'created_at, updated_at';
 
+const CHAPTER_SELECT =
+  'id, slug, number, region, is_ending, title_en, title_bn, body_en, body_bn, ' +
+  'scene_path, narration_path, status, published_at, sources, created_at, updated_at';
+
 const SELECT: Record<ContentKind, string> = {
   stories: STORY_SELECT,
   feeling_cards: FEELING_CARD_SELECT,
   heroes: HERO_SELECT,
+  chapters: CHAPTER_SELECT,
+};
+
+/** What each kind is shown in the order of. */
+const ORDER_BY: Record<ContentKind, string> = {
+  stories: 'sort_order',
+  feeling_cards: 'sort_order',
+  heroes: 'sort_order',
+  chapters: 'number',
 };
 
 /** Everything of one kind an expert can see, in the order it is shown in. */
@@ -110,7 +149,7 @@ export async function loadContent(kind: ContentKind): Promise<ContentRow[]> {
   const { data, error } = await supabase
     .from(kind)
     .select(SELECT[kind])
-    .order('sort_order', { ascending: true })
+    .order(ORDER_BY[kind], { ascending: true })
     .order('created_at', { ascending: true });
   if (error) throw new Error(error.message);
   return (data ?? []) as unknown as ContentRow[];

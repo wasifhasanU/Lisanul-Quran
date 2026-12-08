@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Feeling, FeelingCard, Hero, PublishedStory } from '@lisanul/shared';
+import type {
+  Feeling,
+  FeelingCard,
+  Hero,
+  PublishedChapter,
+  PublishedStory,
+} from '@lisanul/shared';
 import { FIXTURE_WORDS } from '../data/fixtures.ts';
 
 /**
@@ -74,9 +80,27 @@ const hero = (slug: string): Hero =>
     sources: {},
   }) as unknown as Hero;
 
+
+const chapter = (patch: Partial<PublishedChapter>): PublishedChapter =>
+  ({
+    id: patch.slug ?? 'one',
+    slug: 'one',
+    number: 1,
+    region: null,
+    is_ending: false,
+    title_en: 'A chapter',
+    title_bn: 'একটি অধ্যায়',
+    body_en: 'The scene, as written.',
+    body_bn: 'দৃশ্য।',
+    status: 'published',
+    sources: {},
+    ...patch,
+  }) as unknown as PublishedChapter;
+
 /** What the library holds for one test. Set before rendering. */
 const published = {
   stories: [] as PublishedStory[],
+  chapters: [] as PublishedChapter[],
   feelings: [] as Feeling[],
   cards: [] as FeelingCard[],
   heroes: [] as Hero[],
@@ -94,6 +118,7 @@ vi.mock('../data/words.ts', () => ({
 
 vi.mock('../data/content.ts', () => ({
   loadStories: async () => published.stories,
+  loadChapters: async () => published.chapters,
   loadFeelings: async () => published.feelings,
   loadFeelingCards: async () => published.cards,
   loadHeroes: async () => published.heroes,
@@ -102,6 +127,7 @@ vi.mock('../data/content.ts', () => ({
 const { Stories } = await import('./Stories.tsx');
 const { Jar } = await import('./Jar.tsx');
 const { Heroes } = await import('./Heroes.tsx');
+const { Storyline } = await import('./Storyline.tsx');
 const { AppProvider } = await import('../store/app.tsx');
 const { db, meetHero, saveSettings } = await import('../store/db.ts');
 
@@ -115,9 +141,11 @@ beforeEach(async () => {
     db.feelings.clear(),
     db.feelingCards.clear(),
     db.heroes.clear(),
+    db.chapters.clear(),
   ]);
   await saveSettings({ language: 'en', onboarded: true });
   published.stories = [];
+  published.chapters = [];
   published.feelings = [];
   published.cards = [];
   published.heroes = [];
@@ -240,5 +268,44 @@ describe('the heroes collection', () => {
     await meetHero('withdrawn', 'consistency');
     show(<Heroes onBack={() => undefined} />);
     expect(await screen.findByTestId('heroes-empty')).toBeTruthy();
+  });
+});
+
+describe('Hudhud’s journey', () => {
+  it('says the story is still being written while nothing is published', async () => {
+    show(<Storyline onBack={() => undefined} />);
+    expect(await screen.findByTestId('storyline-empty')).toBeTruthy();
+  });
+
+  it('opens the scene that needs no place behind it', async () => {
+    published.chapters = [chapter({ slug: 'opening' })];
+    const user = userEvent.setup();
+    show(<Storyline onBack={() => undefined} />);
+
+    await user.click(await screen.findByTestId('chapter-opening'));
+    expect(screen.getByTestId('chapter-scene').textContent).toContain('The scene, as written.');
+  });
+
+  it('keeps a sealed chapter’s title back, because a title gives the scene away', async () => {
+    // Nothing has been finished, so a chapter hung on a place is still sealed.
+    published.chapters = [chapter({ slug: 'later', number: 2, region: 'hira' })];
+    show(<Storyline onBack={() => undefined} />);
+
+    const row = await screen.findByTestId('chapter-later');
+    expect(row.getAttribute('disabled')).not.toBeNull();
+    expect(row.textContent).not.toContain('A chapter');
+    expect(row.textContent).toContain('Still sealed');
+  });
+
+  it('names the ending as the ending and nothing more, until the journey is walked', async () => {
+    published.chapters = [
+      chapter({ slug: 'last', number: 9, is_ending: true, region: 'hira', title_en: 'Home' }),
+    ];
+    show(<Storyline onBack={() => undefined} />);
+
+    const row = await screen.findByTestId('chapter-last');
+    expect(row.textContent).toContain('The ending');
+    expect(row.textContent).not.toContain('Home');
+    expect(row.getAttribute('disabled')).not.toBeNull();
   });
 });

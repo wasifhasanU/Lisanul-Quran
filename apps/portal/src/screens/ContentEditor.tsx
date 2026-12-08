@@ -32,7 +32,7 @@ interface Field {
   name: string;
   label: string;
   hint?: string;
-  kind: 'text' | 'long' | 'number' | 'arabic' | 'feeling' | 'trait' | 'region';
+  kind: 'text' | 'long' | 'number' | 'arabic' | 'feeling' | 'trait' | 'region' | 'flag';
 }
 
 export function ContentEditor({
@@ -380,6 +380,19 @@ function Input({
     );
   }
 
+  if (field.kind === 'flag') {
+    return (
+      <input
+        id={id}
+        type="checkbox"
+        disabled={disabled}
+        checked={value === true}
+        onChange={(event) => onChange(event.target.checked)}
+        className="mt-1 h-4 w-4 accent-[color:var(--brand)]"
+      />
+    );
+  }
+
   if (field.kind === 'region') {
     return (
       <select
@@ -525,6 +538,19 @@ function fieldsFor(kind: ContentKind, c: ReturnType<typeof useSession>['t']['con
       { name: 'body_bn', label: `${c.body} (বাংলা)`, hint: c.bodyHint, kind: 'long' },
       { name: 'minutes', label: c.minutes, kind: 'number' },
       { name: 'region', label: c.unlockedAt, kind: 'region' },
+    ];
+  }
+
+  if (kind === 'chapters') {
+    return [
+      { name: 'slug', label: c.slug, hint: c.slugHint, kind: 'text' },
+      { name: 'number', label: c.chapterNumber, hint: c.chapterNumberHint, kind: 'number' },
+      { name: 'title_en', label: `${c.title} (EN)`, kind: 'text' },
+      { name: 'title_bn', label: `${c.title} (বাংলা)`, kind: 'text' },
+      { name: 'body_en', label: `${c.scene} (EN)`, hint: c.bodyHint, kind: 'long' },
+      { name: 'body_bn', label: `${c.scene} (বাংলা)`, hint: c.bodyHint, kind: 'long' },
+      { name: 'region', label: c.openedBy, hint: c.openedByHint, kind: 'region' },
+      { name: 'is_ending', label: c.isEnding, hint: c.isEndingHint, kind: 'flag' },
     ];
   }
 

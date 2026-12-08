@@ -30,6 +30,7 @@ type Page =
   | 'stories'
   | 'feelings'
   | 'heroes'
+  | 'chapters'
   | 'users'
   | 'fonts'
   | 'credits';
@@ -124,7 +125,7 @@ function Portal() {
             >
               {t.surahNames}
             </Tab>
-            {(['stories', 'feelings', 'heroes'] as const).map((id) => (
+            {(['stories', 'feelings', 'heroes', 'chapters'] as const).map((id) => (
               <Tab
                 key={id}
                 on={page === id}
@@ -133,9 +134,11 @@ function Portal() {
                   setOpen(null);
                 }}
               >
-                {id === 'stories'
-                  ? t.content.stories
-                  : id === 'feelings'
+                {id === 'chapters'
+                  ? t.content.chapters
+                  : id === 'stories'
+                    ? t.content.stories
+                    : id === 'feelings'
                     ? t.content.feelingCards
                     : t.content.heroes}
               </Tab>
@@ -205,6 +208,8 @@ function Portal() {
         <ContentLibrary key="feeling_cards" kind="feeling_cards" />
       ) : page === 'heroes' ? (
         <ContentLibrary key="heroes" kind="heroes" />
+      ) : page === 'chapters' ? (
+        <ContentLibrary key="chapters" kind="chapters" />
       ) : page === 'users' ? (
         <Users />
       ) : page === 'fonts' ? (

@@ -4,6 +4,7 @@ import type {
   FeelingCard,
   Hero,
   JourneyRegion,
+  PublishedChapter,
   PublishedStory,
   Surah,
 } from '@lisanul/shared';
@@ -163,6 +164,7 @@ const db = new Dexie('lisanul-quran') as Dexie & {
   feelings: EntityTable<CachedContent<Feeling>, 'id'>;
   feelingCards: EntityTable<CachedContent<FeelingCard>, 'id'>;
   heroes: EntityTable<CachedContent<Hero>, 'id'>;
+  chapters: EntityTable<CachedContent<PublishedChapter>, 'id'>;
   metHeroes: EntityTable<MetHero, 'slug'>;
   savedCards: EntityTable<SavedCard, 'id'>;
   audio: EntityTable<CachedAudio, 'key'>;
@@ -212,6 +214,12 @@ db.version(6).stores({
 // already opened the app keeps everything they had.
 db.version(7).stores({
   savedCards: 'id, savedAt',
+});
+
+// Hudhud's own story, kept on the device like the rest of the library: a
+// chapter earned on the train is a chapter that opens on the train.
+db.version(8).stores({
+  chapters: 'id',
 });
 
 export { db };
@@ -297,7 +305,7 @@ export async function markGiftSeen(id: string): Promise<void> {
 // The content library on the device
 // ---------------------------------------------------------------------------
 
-type ContentTable = 'stories' | 'feelings' | 'feelingCards' | 'heroes';
+type ContentTable = 'stories' | 'feelings' | 'feelingCards' | 'heroes' | 'chapters';
 
 /** Replaces what is cached for one kind: the library is small and whole. */
 export async function cacheContent<T extends { id?: string; key?: string }>(
@@ -462,6 +470,7 @@ export async function clearAll(): Promise<void> {
     db.heroes.clear(),
     db.metHeroes.clear(),
     db.savedCards.clear(),
+    db.chapters.clear(),
     db.meta.clear(),
   ]);
 }

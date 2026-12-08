@@ -7,6 +7,7 @@ import {
   loadFeelings,
   type ContentKind,
   type ContentRow,
+  type PortalChapter,
   type PortalFeelingCard,
   type PortalHero,
   type PortalStory,
@@ -86,7 +87,10 @@ export function ContentLibrary({ kind }: { kind: ContentKind }) {
           ? { slug: `story-${stamp}` }
           : kind === 'heroes'
             ? { slug: `hero-${stamp}`, trait: 'consistency' }
-            : { feeling: feelings[0]?.key ?? 'sad' };
+            : kind === 'chapters'
+              ? // The number has to be free, so it goes after the last one.
+                { slug: `chapter-${stamp}`, number: nextChapterNumber(rows) }
+              : { feeling: feelings[0]?.key ?? 'sad' };
       const id = await createContent(kind, seed);
       await refresh();
       setOpenId(id);
@@ -99,7 +103,13 @@ export function ContentLibrary({ kind }: { kind: ContentKind }) {
     <main className="mx-auto max-w-5xl px-4 py-6">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-semibold">
-          {kind === 'stories' ? c.stories : kind === 'heroes' ? c.heroes : c.feelingCards}
+          {kind === 'stories'
+            ? c.stories
+            : kind === 'heroes'
+              ? c.heroes
+              : kind === 'chapters'
+                ? c.chapters
+                : c.feelingCards}
         </h1>
 
         <div className="flex gap-1">
@@ -125,7 +135,13 @@ export function ContentLibrary({ kind }: { kind: ContentKind }) {
             data-testid="new-content"
             className="ms-auto rounded-full bg-brand px-4 py-1.5 text-xs text-white"
           >
-            {kind === 'stories' ? c.newStory : kind === 'heroes' ? c.newHero : c.newCard}
+            {kind === 'stories'
+              ? c.newStory
+              : kind === 'heroes'
+                ? c.newHero
+                : kind === 'chapters'
+                  ? c.newChapter
+                  : c.newCard}
           </button>
         )}
       </div>
@@ -202,6 +218,10 @@ function headline(
     const hero = row as PortalHero;
     return (bn ? hero.name_bn : hero.name_en).trim() || hero.slug || untitled;
   }
+  if (kind === 'chapters') {
+    const chapter = row as PortalChapter;
+    return (bn ? chapter.title_bn : chapter.title_en).trim() || chapter.slug || untitled;
+  }
   const card = row as PortalFeelingCard;
   return `${card.surah}:${card.ayah}`;
 }
@@ -217,6 +237,22 @@ function subhead(
     return story.region ?? '';
   }
   if (kind === 'heroes') return (row as PortalHero).trait;
+  if (kind === 'chapters') {
+    const chapter = row as PortalChapter;
+    const place = chapter.is_ending ? 'the ending' : (chapter.region ?? 'open from the start');
+    return `${chapter.number} · ${place}`;
+  }
   const card = row as PortalFeelingCard;
   return feelings.find((f) => f.key === card.feeling)?.label_en ?? card.feeling;
+}
+
+/**
+ * The next free place in the story.
+ *
+ * The order is unique, so a new chapter goes after the last one rather than
+ * landing on an existing number and being refused.
+ */
+function nextChapterNumber(rows: ContentRow[] | null): number {
+  const taken = (rows ?? []).map((row) => (row as PortalChapter).number ?? 0);
+  return taken.length === 0 ? 1 : Math.max(...taken) + 1;
 }

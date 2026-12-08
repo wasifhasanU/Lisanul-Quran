@@ -8,8 +8,22 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { Feeling, FeelingCard, Hero, JourneyRegion, PublishedStory, Surah } from '@lisanul/shared';
-import { loadFeelingCards, loadFeelings, loadHeroes, loadStories } from '../data/content.ts';
+import type {
+  Feeling,
+  FeelingCard,
+  Hero,
+  JourneyRegion,
+  PublishedChapter,
+  PublishedStory,
+  Surah,
+} from '@lisanul/shared';
+import {
+  loadChapters,
+  loadFeelingCards,
+  loadFeelings,
+  loadHeroes,
+  loadStories,
+} from '../data/content.ts';
 import { FIXTURE_WORDS, fixturesEnabled } from '../data/fixtures.ts';
 import { loadPublishedWords, loadRegions, loadSurahs } from '../data/words.ts';
 import { giftsFor, type Finished, type Gift } from '../domain/gifts.ts';
@@ -81,6 +95,8 @@ interface AppState {
    * network is gone. Empty until the experts publish, which is correct.
    */
   stories: PublishedStory[];
+  /** Hudhud's own story. Which chapters are sealed is the app's business. */
+  chapters: PublishedChapter[];
   feelings: Feeling[];
   feelingCards: FeelingCard[];
   heroes: Hero[];
@@ -123,6 +139,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [progress, setProgress] = useState<Map<string, WordProgress>>(new Map());
   const [gifts, setGifts] = useState<StoredGift[]>([]);
   const [stories, setStories] = useState<PublishedStory[]>([]);
+  const [chapters, setChapters] = useState<PublishedChapter[]>([]);
   const [feelings, setFeelings] = useState<Feeling[]>([]);
   const [feelingCards, setFeelingCards] = useState<FeelingCard[]>([]);
   const [heroes, setHeroes] = useState<Hero[]>([]);
@@ -200,6 +217,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // costs the shelf one row, so nothing here holds up the path.
       void loadStories().then((loaded) => {
         if (!cancelled) setStories(loaded);
+      });
+      void loadChapters().then((loaded) => {
+        if (!cancelled) setChapters(loaded);
       });
       void loadFeelings().then((loaded) => {
         if (!cancelled) setFeelings(loaded);
@@ -389,6 +409,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setProgress(new Map());
     setSurahs(new Map());
     setHeroes([]);
+    setChapters([]);
     setGifts([]);
     heroesRef.current = [];
     rememberMet([]);
@@ -418,6 +439,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       markGiftSeen: seeGift,
       restoreStreak: restore,
       stories,
+      chapters,
       feelings,
       feelingCards,
       heroes,
@@ -450,6 +472,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       seeGift,
       restore,
       stories,
+      chapters,
       feelings,
       feelingCards,
       heroes,

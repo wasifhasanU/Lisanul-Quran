@@ -51,7 +51,10 @@ export function LessonComplete({ score, earnedXp, given, met, onDone }: Props) {
     let frame = 0;
     const started = performance.now();
     const tick = (time: number) => {
-      const share = Math.min((time - started) / 700, 1);
+      // Clamped at both ends. A frame's timestamp and `performance.now()` do
+      // not always share an origin, and a negative share would count the XP
+      // *down* from zero in front of the learner before it ever counted up.
+      const share = Math.min(Math.max((time - started) / 700, 0), 1);
       setShown(Math.round(earnedXp * share));
       if (share < 1) frame = requestAnimationFrame(tick);
     };
