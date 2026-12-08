@@ -1,4 +1,5 @@
 import type { FormMatch } from './arabic.js';
+import type { AyahRange, Region } from './regions.js';
 import type { SubjectSource } from './course.js';
 import type { LEVEL_KINDS, LOCALES, USER_ROLES, WORD_STATUSES, WORD_TYPES } from './constants.js';
 
@@ -7,6 +8,9 @@ export type WordStatus = (typeof WORD_STATUSES)[number];
 export type WordType = (typeof WORD_TYPES)[number];
 export type LevelKind = (typeof LEVEL_KINDS)[number];
 export type Locale = (typeof LOCALES)[number];
+
+/** A region's colouring: the glow, the ground and one accent, as hex. */
+export type RegionTheme = Region['theme'];
 
 export type Uuid = string;
 /** ISO 8601 timestamp string, as returned by PostgREST. */
@@ -92,6 +96,13 @@ export interface Word {
   subject: string | null;
   subject_source: SubjectSource | null;
   subject_confirmed: boolean;
+  /**
+   * Which place on the journey this word is taught at — a `regions.key`, or
+   * null for a word that is not on the path at all (an attached prefix, a
+   * spelling variant, or a word an expert is still writing). Where on the
+   * path is `sort_order`, which runs from the first word to the last.
+   */
+  region: string | null;
   expert_note: string | null;
   status: WordStatus;
   /**
@@ -139,6 +150,33 @@ export interface Surah {
   /** Plainer Latin spelling, e.g. "Al-Ikhlas". */
   name_simple: string;
   name_bn: string | null;
+  sources: WordSources;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+/**
+ * A region of the journey, as the database holds it.
+ *
+ * Course structure, readable by everyone: the place, the ayahs it is anchored
+ * to and the colours its stretch of the path is drawn in. No Quranic text is
+ * stored here — `anchor_ayahs` names verses by number — and nothing here
+ * affects what a word means. The learner app falls back to the bundled REGIONS
+ * list when it cannot reach the database, so the path still has its names and
+ * colours offline (regions.ts).
+ */
+export interface JourneyRegion {
+  key: string;
+  /** Where the place comes in the journey, from 1. */
+  number: number;
+  name_en: string;
+  name_bn: string;
+  about_en: string;
+  about_bn: string;
+  anchor_ayahs: AyahRange[];
+  theme: RegionTheme;
+  /** Where the drawing of this place lives, or null until there is one. */
+  background_path: string | null;
   sources: WordSources;
   created_at: Timestamp;
   updated_at: Timestamp;

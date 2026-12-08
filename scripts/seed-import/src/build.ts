@@ -1,15 +1,7 @@
 import fs from 'node:fs';
 import type { FormMatch } from '@lisanul/shared/arabic';
-import {
-  COURSE_LEVELS,
-  GROUP_SIZE,
-  groupName,
-  groupSizes,
-  LEVEL_2_VERBS,
-  SUBJECTS,
-  SUBJECTS_TO_FILL,
-  type SubjectSource,
-} from '@lisanul/shared/course';
+import { GROUP_SIZE, SUBJECTS, SUBJECTS_TO_FILL, type SubjectSource } from '@lisanul/shared/course';
+import { REGIONS, type AyahRange, type Region } from '@lisanul/shared/regions';
 import {
   buckwalterToArabic,
   hasHarakat,
@@ -24,8 +16,18 @@ import {
   OUT_DIR,
   UNIT_SIZE,
   WORD_COUNT,
+  WORDS_PER_LESSON,
 } from './config.ts';
 import { chooseExample } from './example.ts';
+import {
+  anchorsFirst,
+  anchorWords,
+  blockSizes,
+  fitRegions,
+  learningOrder,
+  openingWords,
+  placesPerWord,
+} from './journey.ts';
 import { skeleton, wordIdentity } from './forms.ts';
 import { countVocabulary, type Entry } from './frequency.ts';
 import {
@@ -94,12 +96,19 @@ export interface SeedWord {
   import_key: string;
   set: WordSet;
   /**
-   * The level this word belongs to — level-1, level-2, level-3, or the name
-   * of one of the two sets that arrive unpublished. It is the key the import
-   * makes a database level from.
+   * Which part of the course this word belongs to — `journey` for the taught
+   * words, or the name of one of the two sets that arrive unpublished. It is
+   * the key the import makes a database level from.
    */
   section: string;
-  /** What the unit inside that level is called, in both languages. */
+  /**
+   * The region of the journey this word is taught in, and where that region
+   * comes in the journey. Empty for the unpublished sets, which are not on
+   * the path at all. See journey.ts for how a word gets its region.
+   */
+  region: string;
+  region_number: number;
+  /** What the unit inside that section is called — the region's name. */
   unit_name_en: string;
   unit_name_bn: string;
   /**
@@ -147,10 +156,38 @@ export interface SeedWord {
   low_agreement: boolean;
 }
 
+/**
+ * A region of the journey, as the import writes it.
+ *
+ * The place, its anchor ayahs and its colours come from the shared region
+ * list; `number` is where the journey actually goes, which the words decide
+ * (journey.ts). The counts record how well the place fits the words it got,
+ * so the fit can be read rather than taken on trust.
+ */
+export interface SeedRegion {
+  key: string;
+  number: number;
+  name_en: string;
+  name_bn: string;
+  about_en: string;
+  about_bn: string;
+  anchor_ayahs: AyahRange[];
+  theme: Region['theme'];
+  /** Taught words in this region. */
+  words: number;
+  /** How many of them its anchor ayahs contain. */
+  anchor_matched: number;
+  /** How many of its anchor words the course teaches anywhere. */
+  anchor_available: number;
+  sources: Record<string, string>;
+}
+
 export interface Dataset {
   generated_at: string;
   import_version: string;
   words: SeedWord[];
+  /** The journey's regions, in the order the path travels through them. */
+  regions: SeedRegion[];
   /** The 114 surah names, so a card can cite "Al-Ikhlas 112:2". */
   surahs: SeedSurah[];
   notes: string[];
@@ -313,6 +350,8 @@ export function buildDataset(): Dataset {
       // taught words by composeCourse below, and for the other two sets by
       // the plain units of ten they keep.
       section: set === 'level-1' ? '' : set,
+      region: '',
+      region_number: 0,
       unit_name_en: '',
       unit_name_bn: '',
       subject: '',
@@ -396,8 +435,11 @@ export function buildDataset(): Dataset {
     pool.push(candidate);
   }
 
-  // Which words are taught, where they sit, and what they are about.
-  const course = composeCourse(pool);
+  // Which words are taught, where on the journey they sit, and what they are
+  // about. The anchors come straight from the corpus: which of a region's
+  // ayahs hold which lemma.
+  const anchors = anchorWords(all, IMPORT_VERSION);
+  const course = composeJourney(pool, anchors);
   const level1 = course.words;
 
   // --- Building blocks: the attached prefixes and suffixes -------------------
@@ -432,6 +474,7 @@ export function buildDataset(): Dataset {
     generated_at: new Date().toISOString(),
     import_version: IMPORT_VERSION,
     words: [...level1, ...buildingBlocks, ...variants],
+    regions: course.regions,
     surahs: surahNames.surahs,
     notes,
   };
@@ -442,19 +485,22 @@ export function buildDataset(): Dataset {
 }
 
 /**
- * Puts the taught words in their places.
+ * Puts the taught words on the journey.
  *
- * Level 1 opens with ٱللَّه and رَبّ and then runs the particles and pronouns
- * alongside the core nouns, two streams merged so that neither bunches up: a
- * lesson of five all-particles teaches nothing a learner can picture. Level 2
- * is the commonest verbs with some basic nouns, merged the same way. What is
- * left is Level 3, arranged by subject.
+ * There are no levels or units any more: the course is one continuous path
+ * through named places (spec 3.1). What decides when a word is taught is still
+ * how common and how simple it is; what decides where it is taught is which
+ * place's ayahs hold it. journey.ts explains the method and does the work —
+ * this function feeds it the words and writes the result onto them.
  *
- * Nothing here reads or changes a word's content. It decides which level and
- * unit a word sits in, in what order, and what it is about — and the subject
- * is always stored unconfirmed, for an expert to settle.
+ * Nothing here reads or changes a word's content. It decides which region a
+ * word sits in and in what order, and what it is about — and the subject is
+ * always stored unconfirmed, for an expert to settle.
  */
-function composeCourse(pool: SeedWord[]): { words: SeedWord[]; notes: string[] } {
+function composeJourney(
+  pool: SeedWord[],
+  anchors: ReadonlyMap<string, ReadonlySet<string>>,
+): { words: SeedWord[]; regions: SeedRegion[]; notes: string[] } {
   const notes: string[] = [];
   const concepts = loadCorpusConcepts();
 
@@ -467,133 +513,217 @@ function composeCourse(pool: SeedWord[]): { words: SeedWord[]; notes: string[] }
 
   const byFrequency = (a: SeedWord, b: SeedWord) =>
     b.quran_count - a.quran_count || a.sort_order - b.sort_order;
-  const isType = (type: string) => (w: SeedWord) => w.word_type === type;
 
-  const levelOneSize = COURSE_LEVELS[0]!.size ?? 100;
-  const levelTwoSize = COURSE_LEVELS[1]!.size ?? 50;
-  const taughtPool = pool.slice(0, WORD_COUNT);
+  // --- which words are taught ----------------------------------------------
 
-  // The two words the course opens with, found by their letters so that the
-  // spelling of the alef cannot miss them.
-  const opener = ['ٱللَّه', 'رَبّ']
-    .map((arabic) => taughtPool.find((w) => skeleton(w.arabic) === skeleton(arabic)))
-    .filter((w): w is SeedWord => w !== undefined);
-  const openerKeys = new Set(opener.map((w) => w.import_key));
-
-  const unused = (w: SeedWord) => !openerKeys.has(w.import_key);
-  const functionWords = taughtPool
-    .filter((w) => (isType('particle')(w) || isType('pronoun')(w)) && unused(w))
-    .sort(byFrequency);
-  const nouns = taughtPool.filter((w) => isType('noun')(w) && unused(w)).sort(byFrequency);
-  const verbs = taughtPool.filter(isType('verb')).sort(byFrequency);
-
-  const levelOne = [
-    ...opener,
-    ...merge(
-      functionWords,
-      nouns.slice(0, Math.max(levelOneSize - opener.length - functionWords.length, 0)),
-    ),
-  ].slice(0, levelOneSize);
-
-  const inLevelOne = new Set(levelOne.map((w) => w.import_key));
-  const levelTwoVerbs = verbs.filter((w) => !inLevelOne.has(w.import_key)).slice(0, LEVEL_2_VERBS);
-  const levelTwoNouns = nouns
-    .filter((w) => !inLevelOne.has(w.import_key))
-    .slice(0, levelTwoSize - LEVEL_2_VERBS);
-  const levelTwo = merge(levelTwoVerbs, levelTwoNouns);
-
-  const placed = new Set([...levelOne, ...levelTwo].map((w) => w.import_key));
-  let levelThree = taughtPool.filter((w) => !placed.has(w.import_key));
-
-  // A subject with only a handful of words is filled from further down the
-  // frequency list, and the least frequent everyday words make way so the
-  // course stays the size it was.
+  let taught = pool.slice(0, WORD_COUNT);
   const spare = pool.slice(WORD_COUNT);
-  const taken = new Set<string>();
-  const added: SeedWord[] = [];
+  /** Words that left the course to make room for one the journey needs. */
   const dropped: SeedWord[] = [];
 
+  // The journey opens at Cave Hira, where the first word given was اقْرَأْ, so
+  // the word for reading is taught whatever its frequency rank — it is the
+  // 719th commonest, well below the cut. The least frequent word in the course
+  // stands down to keep the count where it was. Its card still says only what
+  // the sources say: the corpus lemma, and the gloss the occurrences voted on.
+  const reading = spare.find((w) => w.sources.arabic?.includes('"qara>a"'));
+  if (reading) {
+    const standingDown = [...taught].sort(byFrequency).at(-1);
+    if (standingDown) dropped.push(standingDown);
+    taught = taught.filter((w) => w.import_key !== standingDown?.import_key);
+    taught.push(reading);
+    notes.push(
+      `Brought in for Cave Hira: ${reading.arabic} (${reading.quran_count} occurrences, ` +
+        `rank ${pool.indexOf(reading) + 1}) — the journey opens on the first word given. ` +
+        (standingDown ? `${standingDown.arabic} (${standingDown.quran_count}) stood down.` : ''),
+    );
+  } else {
+    notes.push(
+      'WARNING: the corpus lemma for reading (qara>a) is not among the candidates, ' +
+        'so Cave Hira cannot open on it. An expert should be asked.',
+    );
+  }
+
+  // A subject with only a handful of words is filled from further down the
+  // frequency list, and the least frequent everyday words make way, so the
+  // course stays the size it was. The subject no longer groups the path, but
+  // it is still what the root book and the portal sort by.
+  const taken = new Set<string>();
+  const added: SeedWord[] = [];
+
   for (const key of SUBJECTS_TO_FILL) {
-    const have = levelThree.filter((w) => w.subject === key).length;
+    const have = taught.filter((w) => w.subject === key).length;
     if (have >= GROUP_SIZE) continue;
     const extra = spare
-      .filter((w) => w.subject === key && !taken.has(w.import_key))
+      .filter((w) => w.subject === key && !taken.has(w.import_key) && w !== reading)
       .sort(byFrequency)
       .slice(0, GROUP_SIZE - have);
     for (const word of extra) taken.add(word.import_key);
-    levelThree.push(...extra);
+    taught.push(...extra);
     added.push(...extra);
 
-    const everyday = levelThree.filter((w) => w.subject === 'everyday').sort(byFrequency);
+    const everyday = taught.filter((w) => w.subject === 'everyday').sort(byFrequency);
     const giving = new Set(everyday.slice(-extra.length).map((w) => w.import_key));
-    dropped.push(...levelThree.filter((w) => giving.has(w.import_key)));
-    levelThree = levelThree.filter((w) => !giving.has(w.import_key));
+    dropped.push(...taught.filter((w) => giving.has(w.import_key)));
+    taught = taught.filter((w) => !giving.has(w.import_key));
   }
 
-  // --- the groups ----------------------------------------------------------
+  // --- each place's own opening lesson -------------------------------------
+  //
+  // One lesson of the words that belong to this place and hardly anywhere
+  // else. They are picked from every candidate the sources could gloss, not
+  // only from the five hundred frequency would have taught, because a place's
+  // own words are nearly always rare ones — so some are brought into the
+  // course here, and the least frequent everyday words stand down to keep the
+  // course the size it is.
+  const places = placesPerWord(anchors);
+  const opening = new Map<string, SeedWord[]>();
+  const claimed = new Set<string>();
+  if (reading) claimed.add(reading.import_key);
 
-  let order = 0;
-  const place = (
-    word: SeedWord,
-    section: string,
-    unit: number,
-    names: { name_en: string; name_bn: string },
-  ) => {
-    word.section = section;
-    word.unit_number = unit;
-    word.unit_name_en = names.name_en;
-    word.unit_name_bn = names.name_bn;
-    word.sort_order = ++order;
-  };
+  for (const region of REGIONS) {
+    const chosen = openingWords(
+      region.key,
+      anchors,
+      places,
+      pool,
+      claimed,
+      region.key === REGIONS[0]!.key && reading ? WORDS_PER_LESSON - 1 : WORDS_PER_LESSON,
+    );
+    // Cave Hira opens the journey, and اقْرَأْ opens Cave Hira.
+    const lesson = region.key === REGIONS[0]!.key && reading ? [reading, ...chosen] : chosen;
+    for (const word of lesson) claimed.add(word.import_key);
+    opening.set(region.key, lesson);
+  }
 
-  const unitSizeOne = COURSE_LEVELS[0]!.unitSize ?? 10;
-  levelOne.forEach((word, index) => {
-    const unit = Math.floor(index / unitSizeOne) + 1;
-    place(word, 'level-1', unit, { name_en: `Unit ${unit}`, name_bn: `ইউনিট ${bangla(unit)}` });
-  });
+  const broughtIn = [...opening.values()]
+    .flat()
+    .filter((word) => !taught.includes(word) && word !== reading);
+  if (broughtIn.length > 0) {
+    const everyday = taught
+      .filter((w) => w.subject === 'everyday' && !claimed.has(w.import_key))
+      .sort(byFrequency);
+    const giving = new Set(everyday.slice(-broughtIn.length).map((w) => w.import_key));
+    dropped.push(...taught.filter((w) => giving.has(w.import_key)));
+    taught = taught.filter((w) => !giving.has(w.import_key));
+    taught.push(...broughtIn);
+    notes.push(
+      `Brought in for the places' own opening lessons: ${broughtIn.length} — ` +
+        broughtIn.map((w) => w.arabic).join(' '),
+    );
+  }
 
-  const unitSizeTwo = COURSE_LEVELS[1]!.unitSize ?? 10;
-  levelTwo.forEach((word, index) => {
-    const unit = Math.floor(index / unitSizeTwo) + 1;
-    place(word, 'level-2', unit, { name_en: `Unit ${unit}`, name_bn: `ইউনিট ${bangla(unit)}` });
-  });
+  // --- the order the rest are met in ---------------------------------------
 
-  let unitNumber = 0;
-  const groupReport: string[] = [];
-  for (const subject of SUBJECTS) {
-    const mine = levelThree.filter((w) => w.subject === subject.key).sort(byFrequency);
-    if (mine.length === 0) continue;
-    const sizes = groupSizes(mine.length);
-    let cursor = 0;
-    sizes.forEach((size, index) => {
-      const names = groupName(subject, index + 1, sizes.length);
-      unitNumber += 1;
-      for (const word of mine.slice(cursor, cursor + size))
-        place(word, 'level-3', unitNumber, names);
-      cursor += size;
+  // ٱللَّه leads what is left, found by its letters so that the spelling of the
+  // alef cannot miss it.
+  const openers = ['ٱللَّه', 'رَبّ']
+    .map((arabic) => taught.find((w) => skeleton(w.arabic) === skeleton(arabic)))
+    .filter((w): w is SeedWord => w !== undefined && !claimed.has(w.import_key));
+
+  const rest = taught.filter((w) => !claimed.has(w.import_key));
+  const order = learningOrder(rest, openers);
+
+  // --- cut into regions ----------------------------------------------------
+
+  const sizes = blockSizes(order.length, REGIONS.length, WORDS_PER_LESSON);
+  const blocks: SeedWord[][] = [];
+  let cursor = 0;
+  for (const size of sizes) {
+    blocks.push(order.slice(cursor, cursor + size));
+    cursor += size;
+  }
+
+  // Cave Hira takes the first stretch: that is where the journey starts.
+  const hira = REGIONS[0]!.key;
+  const fits = fitRegions(blocks, anchors, REGIONS, new Map([[0, hira]]), taught);
+
+  // --- write it onto the words ---------------------------------------------
+
+  let position = 0;
+  const regions: SeedRegion[] = [];
+
+  for (const fit of fits) {
+    const region = REGIONS.find((r) => r.key === fit.regionKey)!;
+    const number = fit.block + 1;
+    const anchored = anchors.get(region.key) ?? new Set<string>();
+    const lesson = opening.get(region.key) ?? [];
+    const words = [...lesson, ...anchorsFirst(blocks[fit.block]!, anchored)];
+    const openingKeys = new Set(lesson.map((w) => w.import_key));
+
+    for (const word of words) {
+      word.section = 'journey';
+      word.region = region.key;
+      word.region_number = number;
+      word.unit_number = number;
+      word.unit_name_en = region.name_en;
+      word.unit_name_bn = region.name_bn;
+      word.sort_order = ++position;
+      word.sources.region =
+        `${stamp('corpus')} / ${stamp('tanzil')} — taught at ${region.name_en} ` +
+        (openingKeys.has(word.import_key)
+          ? `in the place's own opening lesson: the corpus puts this word in ` +
+            `${region.anchors.map(describeRange).join(', ')}, and in few of the journey's ` +
+            `other places`
+          : anchored.has(word.import_key)
+            ? `because the corpus puts this word in its anchor ayahs ` +
+              `(${region.anchors.map(describeRange).join(', ')})`
+            : `because its place in the learning order falls in that stretch of the path; ` +
+              `the place was chosen for the words around it`);
+    }
+
+    regions.push({
+      key: region.key,
+      number,
+      name_en: region.name_en,
+      name_bn: region.name_bn,
+      about_en: region.about_en,
+      about_bn: region.about_bn,
+      anchor_ayahs: region.anchors,
+      theme: region.theme,
+      words: words.length,
+      anchor_matched: fit.matched + lesson.length,
+      anchor_available: fit.available,
+      sources: {
+        anchor_ayahs: `${stamp('tanzil')} — ${region.anchors.map(describeRange).join(', ')}`,
+        opening_lesson:
+          `${stamp('corpus')} — ${lesson.length} words the corpus puts in these ayahs and in ` +
+          "few of the journey's other places, taught as this place's first lesson: " +
+          lesson.map((w) => w.arabic).join(' '),
+        fit:
+          `${stamp('corpus')} — of the ${fit.available} words the course teaches that stand ` +
+          `in these ayahs, ${fit.matched + lesson.length} are taught here ` +
+          `(the rest of the stretch matched this place at ${Math.round(fit.share * 100)}% of ` +
+          'its weighted anchor vocabulary); past the opening lesson the words were not moved ' +
+          'to suit the place',
+      },
     });
-    groupReport.push(`${subject.name_en}: ${mine.length} in ${sizes.join(' + ')}`);
   }
 
-  const words = [...levelOne, ...levelTwo, ...levelThree].sort(
-    (a, b) => a.sort_order - b.sort_order,
-  );
+  const words = [...taught].sort((a, b) => a.sort_order - b.sort_order);
 
-  const count = (list: SeedWord[], type: string) => list.filter(isType(type)).length;
+  const count = (type: string) => words.filter((w) => w.word_type === type).length;
   notes.push(
-    `Level 1: ${levelOne.length} words — ${count(levelOne, 'particle') + count(levelOne, 'pronoun')} ` +
-      `particles and pronouns, ${count(levelOne, 'noun')} nouns, in units of ${unitSizeOne}.`,
+    `The journey: ${words.length} words in ${regions.length} regions, one continuous path of ` +
+      `${Math.ceil(words.length / WORDS_PER_LESSON)} lessons. No levels, no units.`,
   );
   notes.push(
-    `Level 2: ${levelTwo.length} words — ${count(levelTwo, 'verb')} verbs, ` +
-      `${count(levelTwo, 'noun')} nouns, in units of ${unitSizeTwo}.`,
+    `  word kinds, interleaved so no stretch is all particles: ` +
+      `${count('particle') + count('pronoun')} particles and pronouns, ${count('noun')} nouns, ` +
+      `${count('verb')} verbs, ${count('other')} other.`,
   );
-  notes.push(`Level 3: ${levelThree.length} words in ${unitNumber} subject groups.`);
-  for (const line of groupReport) notes.push(`  ${line}`);
+  for (const region of regions) {
+    notes.push(
+      `  ${String(region.number).padStart(2)}. ${region.name_en.padEnd(26)} ` +
+        `${String(region.words).padStart(3)} words, ` +
+        `${region.anchor_matched} of its ${region.anchor_available} anchor words here`,
+    );
+  }
   notes.push(
     `Subjects: ${words.filter((w) => w.subject_source === 'corpus').length} from the Corpus ` +
       `ontology, ${words.filter((w) => w.subject_source === 'suggested').length} suggested from ` +
-      'the meaning. None is confirmed; an expert settles them in the portal.',
+      'the meaning. None is confirmed; an expert settles them in the portal. They no longer ' +
+      'group the path — the regions do — but the root book and the portal still sort by them.',
   );
   if (added.length > 0) {
     notes.push(
@@ -605,26 +735,15 @@ function composeCourse(pool: SeedWord[]): { words: SeedWord[]; notes: string[] }
     );
   }
 
-  return { words, notes };
+  return { words, regions, notes };
 }
 
-/** Two lists merged so that neither bunches up and both run out together. */
-function merge(first: SeedWord[], second: SeedWord[]): SeedWord[] {
-  const out: SeedWord[] = [];
-  let a = 0;
-  let b = 0;
-  while (a < first.length || b < second.length) {
-    if (b >= second.length) out.push(first[a++]!);
-    else if (a >= first.length) out.push(second[b++]!);
-    else if (a / first.length <= b / second.length) out.push(first[a++]!);
-    else out.push(second[b++]!);
-  }
-  return out;
+/** "96:1–5", or "9:40" where the range is one ayah. */
+function describeRange(range: AyahRange): string {
+  return range.first === range.last
+    ? `${range.surah}:${range.first}`
+    : `${range.surah}:${range.first}–${range.last}`;
 }
-
-const BANGLA_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'] as const;
-const bangla = (value: number) =>
-  String(value).replace(/[0-9]/g, (digit) => BANGLA_DIGITS[Number(digit)]!);
 
 /**
  * A spelling variant of a word Level 1 already teaches.
@@ -728,23 +847,24 @@ export function summarise(dataset: Dataset): string[] {
     words.filter((w) => !pick(w)).length;
 
   lines.push('');
-  lines.push('The course:');
-  for (const level of COURSE_LEVELS) {
-    const mine = level1.filter((w) => w.section === level.key);
-    if (mine.length === 0) continue;
-    const units = [...new Set(mine.map((w) => w.unit_number))];
+  lines.push('The journey — one path, no levels or units:');
+  for (const region of dataset.regions) {
+    const mine = level1.filter((w) => w.region === region.key);
+    const first = mine[0];
     lines.push(
-      `  ${level.name_en.padEnd(9)} ${level.name_bn.padEnd(10)} ` +
-        `${String(mine.length).padStart(3)} words in ${units.length} unit(s)`,
+      `  ${String(region.number).padStart(2)}. ${region.name_en.padEnd(26)} ` +
+        `${region.name_bn.padEnd(22)} ${String(mine.length).padStart(3)} words, ` +
+        `lessons ${Math.floor((first?.sort_order ?? 1) / 5) + 1}–` +
+        `${Math.ceil((mine.at(-1)?.sort_order ?? 1) / 5)}, ` +
+        `anchors ${region.anchor_ayahs.map((a) => (a.first === a.last ? `${a.surah}:${a.first}` : `${a.surah}:${a.first}-${a.last}`)).join(' ')} ` +
+        `(${region.anchor_matched}/${region.anchor_available} of its words taught here)`,
     );
-    if (level.key !== 'level-3') continue;
-    for (const unit of units) {
-      const group = mine.filter((w) => w.unit_number === unit);
-      lines.push(
-        `      ${group[0]!.unit_name_en.padEnd(34)} ${group[0]!.unit_name_bn.padEnd(30)} ` +
-          `${String(group.length).padStart(2)}`,
-      );
-    }
+    lines.push(
+      `      opens on ${mine
+        .slice(0, 6)
+        .map((w) => w.arabic)
+        .join(' ')}`,
+    );
   }
 
   lines.push('');

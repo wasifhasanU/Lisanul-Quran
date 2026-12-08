@@ -25,6 +25,7 @@ vi.mock('../data/words.ts', () => ({
     lastSyncedAt: null,
   }),
   loadSurahs: async () => [],
+  loadRegions: async () => [],
 }));
 
 const { Lesson } = await import('./Lesson.tsx');

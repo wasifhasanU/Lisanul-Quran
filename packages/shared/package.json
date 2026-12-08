@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./arabic": "./src/arabic.ts",
     "./course": "./src/course.ts",
+    "./regions": "./src/regions.ts",
     "./styles/fonts.css": "./src/styles/fonts.css"
   },
   "scripts": {

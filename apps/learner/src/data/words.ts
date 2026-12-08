@@ -1,8 +1,10 @@
-import { LEARNER_VISIBLE_STATUS, type Surah } from '@lisanul/shared';
+import { LEARNER_VISIBLE_STATUS, type JourneyRegion, type Surah } from '@lisanul/shared';
 import { supabase } from '../supabase.ts';
 import {
+  cacheRegions,
   cacheSurahs,
   cacheWords,
+  getCachedRegions,
   getCachedSurahs,
   getCachedWords,
   getLastSyncedAt,
@@ -21,21 +23,20 @@ import type { LearnerWord } from './types.ts';
  */
 
 /**
- * The word, its examples, and where it sits in the course.
+ * The word, its examples, and where on the journey it is taught.
  *
- * The unit and level come down with the word so the path can be drawn from
- * what the experts arranged rather than from the order rows happen to arrive
- * in. Both tables are readable by everyone — they are course structure, not
- * content — and the published filter still applies to the words themselves.
+ * `region` and `sort_order` come down with the word, so the path is drawn from
+ * what the sources and the experts arranged rather than from the order rows
+ * happen to arrive in. The places themselves are a separate, tiny query
+ * (`loadRegions`), and the published filter still applies to the words.
  */
 const SELECT =
   'id, unit_id, sort_order, arabic, root, word_type, meaning_bn, meaning_en, ' +
   'translit_bn, translit_en, audio_normal_path, audio_slow_path, ' +
   'audio_surah, audio_ayah, audio_word_position, audio_form, audio_match, quran_count, ' +
-  'subject, subject_source, subject_confirmed, ' +
+  'subject, subject_source, subject_confirmed, region, ' +
   'expert_note, status, expert_reviewed, created_by, reviewed_by, published_at, ' +
-  'created_at, updated_at, sources, word_examples(*), ' +
-  'units(number, title_en, title_bn, sort_order, levels(number, name_en, name_bn, sort_order))';
+  'created_at, updated_at, sources, word_examples(*)';
 
 /**
  * How long to wait for the network before falling back to what is on the
@@ -127,6 +128,29 @@ export async function loadSurahs(): Promise<Surah[]> {
 }
 
 /**
+ * The journey's regions, cached like the surah names.
+ *
+ * Course structure rather than lesson content, so there is no published filter
+ * here: a region holds a place and its colours, never a word's meaning. If
+ * nothing can be loaded at all, the path falls back to the region list built
+ * into the app.
+ */
+export async function loadRegions(): Promise<JourneyRegion[]> {
+  try {
+    const { data, error } = await withTimeout(
+      supabase.from('regions').select('*').order('number', { ascending: true }),
+    );
+    if (error) throw new Error(error.message);
+
+    const regions = (data ?? []) as JourneyRegion[];
+    if (regions.length > 0) await cacheRegions(regions);
+    return regions;
+  } catch {
+    return getCachedRegions();
+  }
+}
+
+/**
  * Last line of defence. Even if a cached row were somehow stale, or the query
  * above were ever changed carelessly, nothing but a published word reaches a
  * screen.
@@ -135,33 +159,11 @@ function isPublished(word: LearnerWord): boolean {
   return word.status === LEARNER_VISIBLE_STATUS;
 }
 
-interface RawUnit {
-  number: number;
-  title_en: string;
-  title_bn: string;
-  levels?: { number: number; name_en: string; name_bn: string } | null;
-}
-
-interface RawWord extends Omit<LearnerWord, 'examples' | 'placement'> {
+interface RawWord extends Omit<LearnerWord, 'examples'> {
   word_examples?: LearnerWord['examples'] | null;
-  units?: RawUnit | null;
 }
 
 function toLearnerWord(row: unknown): LearnerWord {
-  const raw = row as RawWord;
-  const { word_examples, units, ...word } = raw;
-  const level = units?.levels;
-  return {
-    ...word,
-    examples: word_examples ?? [],
-    placement:
-      units && level
-        ? {
-            levelNumber: level.number,
-            levelName: { bn: level.name_bn, en: level.name_en },
-            unitNumber: units.number,
-            unitName: { bn: units.title_bn, en: units.title_en },
-          }
-        : null,
-  } as LearnerWord;
+  const { word_examples, ...word } = row as RawWord;
+  return { ...word, examples: word_examples ?? [] } as LearnerWord;
 }

@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { COURSE_LEVELS } from '@lisanul/shared/course';
+
 import {
   editedByHand,
   protectedFields,
@@ -29,9 +29,13 @@ export interface ImportResult {
   levelIds: Map<string, string>;
   /** How many of the 114 surah names were written. */
   surahsWritten: number;
+  /** How many of the journey's regions were written. */
+  regionsWritten: number;
   unitsCreated: number;
   /** Units left behind by an earlier structure, now holding nothing. */
   unitsRemoved: number;
+  /** Levels left behind by an earlier structure, now holding nothing. */
+  levelsRemoved: number;
   inserted: number;
   updated: number;
   /** Words every field of which now belongs to an expert. */
@@ -127,22 +131,18 @@ function client(): SupabaseClient {
 }
 
 /**
- * The levels this import creates.
- *
- * Level 1 holds words a learner can actually be taught. The other two arrive
- * unpublished, for the portal queue rather than for lessons: building blocks
- * are the attached prefixes and suffixes, real vocabulary that nothing
- * describes in isolation yet, and variant forms are spellings of a word Level 1
- * already teaches, waiting on a merge decision. Their numbers are
- * non-positive so they sort behind the teaching levels and leave 1, 2, 3 free.
- */
-/**
  * The levels the database holds.
  *
- * The taught ones come from the shared course plan — Level 1, Level 2, then
- * the groups — so the portal's structure is the course's structure. The two
- * unpublished sets sit outside the course with non-positive numbers, behind
- * everything a learner will ever see.
+ * There is one now: the journey, whose units are its regions. The course is a
+ * single path, so there is nothing for a second level to be (spec 3.1); the
+ * tables stay because the portal organises an expert's work by them and
+ * because nothing is thrown away that an expert might have filled.
+ *
+ * The two unpublished sets sit outside the journey with non-positive numbers,
+ * behind everything a learner will ever see: building blocks are the attached
+ * prefixes and suffixes, real vocabulary that nothing describes in isolation
+ * yet, and variant forms are spellings of a word the journey already teaches,
+ * waiting on a merge decision.
  */
 interface LevelRow {
   key: string;
@@ -152,6 +152,33 @@ interface LevelRow {
   kind: 'foundation' | 'core' | 'group';
   sort_order: number;
 }
+
+const THE_JOURNEY: LevelRow = {
+  key: 'journey',
+  number: 1,
+  name_bn: 'যাত্রা',
+  name_en: 'The journey',
+  kind: 'core',
+  sort_order: 1,
+};
+
+/**
+ * Where a word the import no longer produces goes.
+ *
+ * Words leave the course: a thin subject is filled from further down the
+ * frequency list and the least frequent everyday words make way. They are not
+ * deleted — an expert may have written something on them — so they are
+ * unpublished and parked here, together, instead of being left behind in
+ * whichever unit of whichever shape of the course last held them.
+ */
+const SET_ASIDE: LevelRow = {
+  key: 'set-aside',
+  number: -2,
+  name_bn: 'সরিয়ে রাখা',
+  name_en: 'Set aside',
+  kind: 'group',
+  sort_order: -2,
+};
 
 const OUTSIDE_THE_COURSE: LevelRow[] = [
   {
@@ -175,16 +202,42 @@ const OUTSIDE_THE_COURSE: LevelRow[] = [
 /** Every level this import writes, in the order they are taught. */
 function levelRows(dataset: Dataset): LevelRow[] {
   const used = new Set(dataset.words.map((word) => word.section));
-  const taught: LevelRow[] = COURSE_LEVELS.filter((level) => used.has(level.key)).map((level) => ({
-    key: level.key,
-    number: level.number,
-    name_bn: level.name_bn,
-    name_en: level.name_en,
-    kind: 'core' as const,
-    sort_order: level.number,
+  return [
+    ...(used.has(THE_JOURNEY.key) ? [THE_JOURNEY] : []),
+    ...OUTSIDE_THE_COURSE.filter((level) => used.has(level.key)),
+  ];
+}
+
+/**
+ * Writes the journey's regions.
+ *
+ * All of them go in one request on purpose. A region can move — the words
+ * decide the order, and the order can change between runs — so two of them
+ * may swap places. Their positions are unique, but the constraint is deferred
+ * to the end of the transaction (see the 20261208100000 migration), which is
+ * what lets a swap through: one statement, one transaction, checked once at
+ * the end.
+ */
+async function upsertRegions(db: SupabaseClient, dataset: Dataset): Promise<number> {
+  if (dataset.regions.length === 0) return 0;
+
+  const rows = dataset.regions.map((region) => ({
+    key: region.key,
+    number: region.number,
+    name_en: region.name_en,
+    name_bn: region.name_bn,
+    about_en: region.about_en,
+    about_bn: region.about_bn,
+    anchor_ayahs: region.anchor_ayahs,
+    theme: region.theme,
+    sources: region.sources,
   }));
 
-  return [...taught, ...OUTSIDE_THE_COURSE.filter((level) => used.has(level.key))];
+  const { error } = await withRetry('regions', () =>
+    db.from('regions').upsert(rows, { onConflict: 'key' }),
+  );
+  if (error) throw new Error(`regions: ${error.message}`);
+  return rows.length;
 }
 
 async function upsertLevels(db: SupabaseClient, dataset: Dataset): Promise<Map<string, string>> {
@@ -264,6 +317,9 @@ function wordRow(word: SeedWord, unitId: string) {
   return {
     unit_id: unitId,
     sort_order: word.sort_order,
+    // Where on the journey it is taught. Structure, like the unit and the
+    // order: the import owns it, and journey.ts decides it.
+    region: word.region || null,
     arabic: word.arabic,
     root: word.root,
     word_type: word.word_type,
@@ -299,6 +355,8 @@ function wordRow(word: SeedWord, unitId: string) {
 export async function importDataset(dataset: Dataset): Promise<ImportResult> {
   const db = client();
 
+  // Regions come before the words, which point at them.
+  const regionsWritten = await upsertRegions(db, dataset);
   const levelIds = await upsertLevels(db, dataset);
   const surahsWritten = await upsertSurahs(db, dataset);
 
@@ -442,13 +500,16 @@ export async function importDataset(dataset: Dataset): Promise<ImportResult> {
   const examplesWritten = exampleRows.length;
 
   const retired = await retireStaleWords(db, new Set(keys));
-  const unitsRemoved = await removeEmptyUnits(db, [...levelIds.values()], new Set(units.values()));
+  const unitsRemoved = await removeEmptyUnits(db, new Set(units.values()));
+  const levelsRemoved = await removeEmptyLevels(db, new Set(levelIds.values()));
 
   return {
     levelIds,
     surahsWritten,
+    regionsWritten,
     unitsCreated: unitCount,
     unitsRemoved,
+    levelsRemoved,
     inserted,
     updated,
     leftAlone,
@@ -492,19 +553,14 @@ async function loadExpertEdits(
 /**
  * Clears away units that an earlier shape of the course left behind.
  *
- * Level 1 once held all five hundred words in fifty units; it now holds a
- * hundred in ten, and the other forty would sit in the portal as empty
- * shelves. Only a unit with no word in it at all is removed, so a unit an
- * expert has filled by hand survives whatever the import does.
+ * The course has been three levels of numbered units and fourteen subject
+ * groups; it is now one journey through fourteen places. Each rearrangement
+ * leaves shelves behind that would sit in the portal holding nothing. Only a
+ * unit with no word in it at all is removed, so a unit an expert has filled by
+ * hand survives whatever the import does.
  */
-async function removeEmptyUnits(
-  db: SupabaseClient,
-  levelIds: readonly string[],
-  keep: ReadonlySet<string>,
-): Promise<number> {
-  const { data, error } = await withRetry('listing units', () =>
-    db.from('units').select('id').in('level_id', levelIds),
-  );
+async function removeEmptyUnits(db: SupabaseClient, keep: ReadonlySet<string>): Promise<number> {
+  const { data, error } = await withRetry('listing units', () => db.from('units').select('id'));
   if (error) throw new Error(`listing units: ${error.message}`);
 
   const candidates = (data ?? []).map((unit) => unit.id as string).filter((id) => !keep.has(id));
@@ -529,30 +585,146 @@ async function removeEmptyUnits(
 }
 
 /**
- * Unpublishes words from an earlier run of this import that the current
- * dataset no longer contains. Only rows carrying this import's version prefix
- * are touched — anything an expert created by hand is left alone.
+ * Clears away levels an earlier shape of the course left behind.
+ *
+ * The course ran in three levels and now runs in one, so Level 2 and Level 3
+ * would sit in the portal as empty shelves. A level is only removed when it
+ * holds no unit at all, so anything an expert has filled survives whatever
+ * the import does.
+ */
+async function removeEmptyLevels(db: SupabaseClient, keep: ReadonlySet<string>): Promise<number> {
+  const { data, error } = await withRetry('listing levels', () =>
+    db.from('levels').select('id, units(id)'),
+  );
+  if (error) throw new Error(`listing levels: ${error.message}`);
+
+  const empty = (data ?? [])
+    .filter((level) => {
+      const units = level.units as unknown[] | null;
+      return !keep.has(level.id as string) && (units?.length ?? 0) === 0;
+    })
+    .map((level) => level.id as string);
+  if (empty.length === 0) return 0;
+
+  for (const batch of inBatches(empty, BATCH_SIZE)) {
+    const { error: deleteError } = await withRetry('removing empty levels', () =>
+      db.from('levels').delete().in('id', batch),
+    );
+    if (deleteError) throw new Error(`removing empty levels: ${deleteError.message}`);
+  }
+  return empty.length;
+}
+
+/**
+ * Takes the words of an earlier run that the current dataset no longer
+ * contains off the path.
+ *
+ * They are unpublished rather than deleted — an expert may have worked on one,
+ * and a published word nothing manages is worse than a draft one — and moved
+ * to the "Set aside" level, so they stop sitting in a unit of a course that no
+ * longer exists. Only rows carrying this import's version prefix are touched;
+ * anything an expert created by hand is left alone.
  */
 async function retireStaleWords(db: SupabaseClient, current: Set<string>): Promise<string[]> {
-  const { data, error } = await db
-    .from('words')
-    .select('id, arabic, status, sources')
-    .like('sources->>import_key', `${IMPORT_VERSION}:%`);
-
+  const { data, error } = await withRetry('looking for stale words', () =>
+    db
+      .from('words')
+      .select('id, arabic, status, sources')
+      .like('sources->>import_key', `${IMPORT_VERSION}:%`),
+  );
   if (error) throw new Error(`looking for stale words: ${error.message}`);
 
   const stale = (data ?? []).filter((row) => {
     const key = (row.sources as Record<string, string> | null)?.import_key;
-    return key !== undefined && !current.has(key) && row.status === 'published';
+    return key !== undefined && !current.has(key);
   });
+  if (stale.length === 0) return [];
 
-  for (const row of stale) {
-    const { error: updateError } = await db
-      .from('words')
-      .update({ status: 'draft', published_at: null })
-      .eq('id', row.id);
-    if (updateError) throw new Error(`retiring ${row.id}: ${updateError.message}`);
+  const { data: level, error: levelError } = await withRetry('the set-aside level', () => {
+    const { key, ...row } = SET_ASIDE;
+    void key;
+    return db.from('levels').upsert(row, { onConflict: 'number' }).select('id').single();
+  });
+  if (levelError || !level) throw new Error(`the set-aside level: ${levelError?.message}`);
+
+  const { data: unit, error: unitError } = await withRetry('the set-aside unit', () =>
+    db
+      .from('units')
+      .upsert(
+        {
+          level_id: level.id as string,
+          number: 1,
+          title_en: 'Set aside',
+          title_bn: 'সরিয়ে রাখা',
+          sort_order: 1,
+        },
+        { onConflict: 'level_id,number' },
+      )
+      .select('id')
+      .single(),
+  );
+  if (unitError || !unit) throw new Error(`the set-aside unit: ${unitError?.message}`);
+
+  for (const batch of inBatches(stale, BATCH_SIZE)) {
+    const { error: updateError } = await withRetry('setting words aside', () =>
+      db
+        .from('words')
+        .update({ status: 'draft', published_at: null, region: null, unit_id: unit.id as string })
+        .in(
+          'id',
+          batch.map((row) => row.id as string),
+        ),
+    );
+    if (updateError) throw new Error(`setting words aside: ${updateError.message}`);
   }
 
   return stale.map((row) => row.arabic as string);
+}
+
+/**
+ * Everything the import owns, read back out of the database.
+ *
+ * Taken before a run that rearranges the course, so that what the course
+ * looked like beforehand — including anything an expert had edited — can
+ * always be read back. Written to out/, which is gitignored.
+ */
+export async function backupCourse(): Promise<{
+  words: unknown[];
+  levels: unknown[];
+  units: unknown[];
+  regions: unknown[];
+  examples: unknown[];
+}> {
+  const db = client();
+
+  const read = async (table: string, select = '*') => {
+    const rows: unknown[] = [];
+    // PostgREST caps a response, so this walks the table in pages.
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await withRetry(`reading ${table}`, () =>
+        db
+          .from(table)
+          .select(select)
+          .range(from, from + 999),
+      );
+      if (error) {
+        // A table an older deployment has not got yet is not a failed backup:
+        // PostgREST answers PGRST205 for one it cannot find, 42P01 for one
+        // the database itself does not have.
+        const code = (error as { code?: string }).code;
+        if (code === 'PGRST205' || code === '42P01') return rows;
+        throw new Error(`reading ${table}: ${error.message}`);
+      }
+      rows.push(...((data ?? []) as unknown[]));
+      if ((data ?? []).length < 1000) return rows;
+    }
+  };
+
+  return {
+    words: await read('words'),
+    levels: await read('levels'),
+    units: await read('units'),
+    regions: await read('regions'),
+    examples: await read('word_examples'),
+  };
 }

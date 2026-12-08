@@ -1,7 +1,13 @@
 import { Fragment } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { copy, digits } from '../copy.ts';
-import { planPath, type SectionPlan, type UnitPlan } from '../domain/path.ts';
+import {
+  allLessons,
+  currentStep,
+  planJourney,
+  type LessonPlan,
+  type RegionPlan,
+} from '../domain/journey.ts';
 import { displayedStreak } from '../domain/streak.ts';
 import { goalProgress } from '../domain/xp.ts';
 import { isDue } from '../domain/srs.ts';
@@ -11,17 +17,24 @@ import { Khatam, Tick } from '../ui/Khatam.tsx';
 import { Mascot } from '../ui/Mascot.tsx';
 
 /**
- * The path.
+ * The journey.
  *
- * A night sky in deep emerald, and the lessons are khatam stars climbing a
- * winding gold trail: solid behind what is finished, dotted ahead. The one
- * star that is lit is the lesson to do next, with a card beside it — the
- * single next step this screen exists to make obvious (CLAUDE.md rule 4).
+ * One continuous path, from the first lesson to the last. It winds up through
+ * named places — Cave Hira, where the first word was given, and on — and each
+ * place colours its own stretch of the night around it. There are no levels
+ * and no units: how far along a learner is, is one number.
+ *
+ * The lessons are khatam stars on a gold trail, solid behind what is finished
+ * and dotted ahead. One star is lit, with a card beside it and Hudhud standing
+ * at it: the single next step this screen exists to make obvious (CLAUDE.md
+ * rule 4).
  */
 
 /** How far a star sits from the middle, cycling as the trail winds. */
 const SWING = [0, 54, 0, -54];
 const ROW = 108;
+/** How far the trail reaches up past the first star, to the region's marker. */
+const LEAD_IN = 34;
 
 interface Props {
   onStartLesson: (lessonId: string, words: LearnerWord[]) => void;
@@ -29,21 +42,19 @@ interface Props {
 }
 
 export function Home({ onStartLesson, onReview }: Props) {
-  const { words, settings, stats, progress } = useApp();
+  const { words, regions, settings, stats, progress } = useApp();
   const now = new Date();
   const language = settings.language;
   const t = copy(language);
 
   const learned = new Set(progress.keys());
-  const sections = planPath(words, stats.lessonsCompleted, language, learned);
+  const journey = planJourney(words, stats.lessonsCompleted, language, learned, regions);
   const dueCount = [...progress.values()].filter((p) => isDue(p.srs, now)).length;
   const streak = displayedStreak(stats.streak, now);
   const xpToday = stats.xpByDate[new Date().toISOString().slice(0, 10)] ?? 0;
 
-  const taught = sections.flatMap((s) => s.units.flatMap((u) => u.lessons.flatMap((l) => l.words)));
-  const current = sections
-    .flatMap((section) => section.units.map((unit) => ({ section, unit })))
-    .find(({ unit }) => unit.lessons.some((lesson) => lesson.state === 'current'));
+  const taught = allLessons(journey).reduce((total, lesson) => total + lesson.words.length, 0);
+  const here = currentStep(journey);
 
   return (
     <div className="tone-dark min-h-dvh">
@@ -57,13 +68,13 @@ export function Home({ onStartLesson, onReview }: Props) {
               goal={goalProgress(xpToday, settings.dailyGoalMinutes)}
             />
 
-            {current && (
-              <UnitHeading
+            {here && (
+              <Standing
                 language={language}
-                section={current.section}
-                unit={current.unit}
-                learned={learned}
-                taught={taught.length}
+                region={here.region}
+                lesson={here.lesson}
+                lessons={allLessons(journey).length}
+                taught={taught}
                 learnedCount={learned.size}
               />
             )}
@@ -86,7 +97,7 @@ export function Home({ onStartLesson, onReview }: Props) {
               </button>
             )}
 
-            {sections.length === 0 && (
+            {journey.length === 0 && (
               <div className="rounded-3xl border border-line bg-raised/50 px-5 py-10 text-center">
                 <Mascot pose="sleep" size={96} className="mx-auto mb-4" />
                 <p className="font-display text-base">{t.noWordsTitle}</p>
@@ -94,32 +105,16 @@ export function Home({ onStartLesson, onReview }: Props) {
               </div>
             )}
 
-            <div className="space-y-10">
-              {sections.map((section) => (
-                <section key={section.levelNumber} data-testid={`level-${section.levelNumber}`}>
-                  <h2
-                    className="eyebrow mb-5 text-gold"
-                    data-testid={`level-name-${section.levelNumber}`}
-                  >
-                    {section.name}
-                  </h2>
+            {journey.map((region) => (
+              <Region
+                key={region.key}
+                region={region}
+                language={language}
+                onStartLesson={onStartLesson}
+              />
+            ))}
 
-                  {section.units.map((unit) => (
-                    <Fragment key={unit.unitNumber}>
-                      {section.units.length > 1 && (
-                        <p
-                          className="eyebrow mb-2 text-muted"
-                          data-testid={`unit-name-${section.levelNumber}-${unit.unitNumber}`}
-                        >
-                          {unit.name}
-                        </p>
-                      )}
-                      <Trail unit={unit} language={language} onStartLesson={onStartLesson} />
-                    </Fragment>
-                  ))}
-                </section>
-              ))}
-            </div>
+            {journey.length > 0 && <TrailEnd language={language} />}
           </div>
         </div>
       </div>
@@ -182,26 +177,33 @@ function Pill({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** The unit a learner is in, with how far through the course they are. */
-function UnitHeading({
+/** Where the learner is standing: the place, and how far along the path. */
+function Standing({
   language,
-  section,
-  unit,
+  region,
+  lesson,
+  lessons,
   taught,
   learnedCount,
 }: {
   language: Language;
-  section: SectionPlan;
-  unit: UnitPlan;
-  learned: Set<string>;
+  region: RegionPlan;
+  lesson: LessonPlan;
+  lessons: number;
   taught: number;
   learnedCount: number;
 }) {
   const share = taught === 0 ? 0 : Math.min(learnedCount / taught, 1);
   return (
     <div className="mb-9">
-      <p className="eyebrow text-gold">{section.name}</p>
-      <h2 className="mt-1 font-display text-[2.25rem] leading-[1.15]">{unit.name}</h2>
+      <p className="eyebrow text-gold">
+        {language === 'bn' ? 'পাঠ' : 'Lesson'} {digits(lesson.lessonNumber, language)}{' '}
+        <span className="text-muted">/ {digits(lessons, language)}</span>
+      </p>
+      <h2 className="mt-1 font-display text-[2.25rem] leading-[1.15]" data-testid="standing-region">
+        {region.name}
+      </h2>
+      {region.about && <p className="mt-1.5 max-w-xs text-sm text-muted">{region.about}</p>}
       <div className="mt-4 h-0.5 w-full rounded bg-line">
         <motion.div
           className="h-0.5 rounded"
@@ -219,18 +221,81 @@ function UnitHeading({
   );
 }
 
-/** One unit: its lessons as stars on a winding trail. */
-function Trail({
-  unit,
+/**
+ * One place on the path: its name across the night, its own colour behind it,
+ * and its lessons winding up out of it.
+ *
+ * The glow is the place's; everything else is the app's. A region cannot
+ * recolour the gold or the ivory, so fourteen places cannot make fourteen
+ * different-looking apps.
+ */
+function Region({
+  region,
   language,
   onStartLesson,
 }: {
-  unit: UnitPlan;
+  region: RegionPlan;
   language: Language;
   onStartLesson: (lessonId: string, words: LearnerWord[]) => void;
 }) {
   const stillness = useReducedMotion();
-  const lessons = unit.lessons;
+  const walked = region.state === 'done';
+
+  return (
+    <section data-testid={`region-${region.key}`} data-state={region.state} className="relative">
+      {/* The place's own light, behind its stretch of the path. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 -top-10 h-72 opacity-70"
+        style={{
+          background: `radial-gradient(60% 50% at 50% 0%, ${region.theme.glow} 0%, transparent 70%)`,
+        }}
+      />
+
+      <motion.div
+        initial={stillness ? false : { opacity: 0, y: 10 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, margin: '-80px' }}
+        transition={{ duration: 0.5, ease: 'easeOut' }}
+        className="relative pb-3 pt-6 text-center"
+      >
+        <p className="eyebrow text-muted">
+          {language === 'bn' ? 'অঞ্চল' : 'Region'} {digits(region.number, language)}
+        </p>
+        <h3
+          className="mt-1 font-display text-lg"
+          style={{ color: walked ? 'var(--gold)' : undefined }}
+          data-testid={`region-name-${region.key}`}
+        >
+          {region.name}
+        </h3>
+        <div className="mx-auto mt-2 flex items-center justify-center gap-2">
+          <span className="h-px w-8" style={{ backgroundColor: region.theme.accent }} />
+          <Khatam
+            size={10}
+            fill={region.state === 'locked' ? 'var(--night-line)' : region.theme.accent}
+          />
+          <span className="h-px w-8" style={{ backgroundColor: region.theme.accent }} />
+        </div>
+      </motion.div>
+
+      <Trail region={region} language={language} onStartLesson={onStartLesson} />
+    </section>
+  );
+}
+
+/** One place's lessons, as stars on a winding trail. */
+function Trail({
+  region,
+  language,
+  onStartLesson,
+}: {
+  region: RegionPlan;
+  language: Language;
+  onStartLesson: (lessonId: string, words: LearnerWord[]) => void;
+}) {
+  const stillness = useReducedMotion();
+  const lessons = region.lessons;
   const hasCurrent = lessons.some((lesson) => lesson.state === 'current');
   // Room under the last star for the card beside the current lesson.
   const height = lessons.length * ROW + (hasCurrent ? 56 : 8);
@@ -244,15 +309,25 @@ function Trail({
   const solidUntil = doneUpTo === -1 ? lessons.length : doneUpTo;
 
   return (
-    <div className="relative mb-6" style={{ height }}>
+    <div className="relative mb-2" style={{ height }}>
       <svg
         viewBox={`0 0 300 ${height}`}
         width="100%"
         height={height}
-        className="absolute inset-0"
+        className="absolute inset-0 overflow-visible"
         aria-hidden="true"
         preserveAspectRatio="none"
       >
+        {/* The trail comes down out of the place's own marker above it, so
+            one region runs into the next without a break in the path. */}
+        <path
+          d={`M ${at(0).x} ${-LEAD_IN} C ${at(0).x} ${-10}, ${at(0).x} ${10}, ${at(0).x} ${at(0).y}`}
+          fill="none"
+          stroke="var(--gold)"
+          strokeWidth={solidUntil > 0 ? 1.6 : 1.2}
+          strokeOpacity={solidUntil > 0 ? 0.5 : 0.2}
+          strokeDasharray={solidUntil > 0 ? undefined : '3 7'}
+        />
         {lessons.slice(1).map((lesson, index) => {
           const from = at(index);
           const to = at(index + 1);
@@ -275,6 +350,8 @@ function Trail({
       {lessons.map((lesson, index) => {
         const spot = at(index);
         const number = digits(lesson.lessonNumber, language);
+        /** True when the card goes against the left edge. */
+        const cardAt = SWING[index % SWING.length]! >= 0;
 
         return (
           <Fragment key={lesson.lessonId}>
@@ -348,23 +425,21 @@ function Trail({
             </div>
 
             {lesson.state === 'current' && (
-              <motion.div
-                initial={stillness ? false : { opacity: 0, x: 8 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.35, ease: 'easeOut' }}
-                className="absolute flex max-w-[11rem] items-center gap-2"
-                style={
-                  // Beside the star, on whichever side has the room, so the
-                  // trail below stays clear.
-                  // A star in the middle or to the right has room on its
-                  // left, and the other way about, so the card never runs off
-                  // the edge of a narrow phone.
-                  SWING[index % SWING.length]! >= 0
-                    ? { right: `${((300 - spot.x) / 300) * 100 + 13}%`, top: spot.y - 34 }
-                    : { left: `${(spot.x / 300) * 100 + 13}%`, top: spot.y - 34 }
-                }
-              >
-                <div className="tone-paper w-[9.5rem] rounded-2xl border border-[color:var(--paper-line)] px-3 py-2.5 shadow-lg">
+              <>
+                {/*
+                  The card goes against whichever edge the star leaves room
+                  for — a star in the middle or to the right has its room on
+                  the left, and the other way about — and it is anchored to
+                  that edge rather than measured out from the star, so on the
+                  narrowest phone it cannot be pushed off the screen.
+                */}
+                <motion.div
+                  initial={stillness ? false : { opacity: 0, x: 8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.35, ease: 'easeOut' }}
+                  className="tone-paper absolute w-[8.5rem] rounded-2xl border border-[color:var(--paper-line)] px-3 py-2.5 shadow-lg"
+                  style={cardAt ? { left: 0, top: spot.y - 34 } : { right: 0, top: spot.y - 34 }}
+                >
                   <p className="font-display text-[0.8125rem] leading-snug">
                     {language === 'bn' ? 'পাঠ' : 'Lesson'} {number} ·{' '}
                     {digits(lesson.words.length, language)}{' '}
@@ -378,13 +453,58 @@ function Trail({
                   >
                     {language === 'bn' ? 'শুরু করুন' : 'Start'}
                   </button>
+                </motion.div>
+
+                {/* Hudhud walks the path, and is standing at this lesson —
+                    on the far side of the star from the card. */}
+                <div
+                  className="absolute"
+                  style={
+                    cardAt
+                      ? { left: `calc(${(spot.x / 300) * 100}% + 2.25rem)`, top: spot.y - 22 }
+                      : {
+                          right: `calc(${((300 - spot.x) / 300) * 100}% + 2.25rem)`,
+                          top: spot.y - 22,
+                        }
+                  }
+                >
+                  <Walker />
                 </div>
-                <Mascot pose="read" size={56} />
-              </motion.div>
+              </>
             )}
           </Fragment>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * Hudhud, where the learner is.
+ *
+ * He takes a step on the spot — a walk, rather than the bob he does when he is
+ * only watching — because the next thing on this screen is to go on.
+ */
+function Walker() {
+  const stillness = useReducedMotion();
+  return (
+    <motion.div
+      animate={stillness ? undefined : { x: [0, 3, 0, -2, 0], rotate: [0, 2, 0, -2, 0] }}
+      transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+    >
+      <Mascot pose="read" size={56} idle={false} />
+    </motion.div>
+  );
+}
+
+/** Where the path runs out, for now. */
+function TrailEnd({ language }: { language: Language }) {
+  return (
+    <div className="pb-4 pt-2 text-center">
+      <Khatam size={14} fill="var(--night-line)" />
+      <p className="mt-3 text-xs text-muted">
+        {language === 'bn' ? 'পথ এখানেই শেষ — আরও আসছে' : 'The path ends here — for now'}
+      </p>
     </div>
   );
 }

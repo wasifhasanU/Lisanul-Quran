@@ -5,6 +5,7 @@ import { accuracy, type LessonScore } from '../domain/xp.ts';
 import { displayedStreak } from '../domain/streak.ts';
 import { feedbackCelebrate } from '../audio/tones.ts';
 import { useApp } from '../store/app.tsx';
+import { CelebrationFlight } from '../ui/Flight.tsx';
 import { Khatam, Tick } from '../ui/Khatam.tsx';
 import { Mascot } from '../ui/Mascot.tsx';
 
@@ -48,8 +49,12 @@ export function LessonComplete({ score, earnedXp, onDone }: Props) {
     return () => cancelAnimationFrame(frame);
   }, [earnedXp, stillness]);
 
+  // Nothing missed: Hudhud takes a lap over the top of the screen.
+  const perfect = accuracy(score) === 1;
+
   return (
-    <div className="tone-dark min-h-dvh">
+    <div className="tone-dark relative min-h-dvh overflow-hidden">
+      {perfect && <CelebrationFlight />}
       <div className="night-glow">
         <div className="khatam-dark flex min-h-dvh flex-col items-center justify-center px-5 py-10">
           <Mascot pose="celebrate" size={120} className="mb-2" />

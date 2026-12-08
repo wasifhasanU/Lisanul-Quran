@@ -20,6 +20,7 @@ vi.mock('./data/words.ts', () => ({
     lastSyncedAt: new Date().toISOString(),
   }),
   loadSurahs: async () => [],
+  loadRegions: async () => [],
 }));
 
 const { App } = await import('./App.tsx');
@@ -54,7 +55,7 @@ describe('completing a lesson', () => {
     await user.click(screen.getByRole('button', { name: "Let's begin" }));
 
     // --- Home: the first lesson is the current one -------------------------
-    const firstLesson = await screen.findByTestId('lesson-level-1-unit-1-lesson-1');
+    const firstLesson = await screen.findByTestId('lesson-region-hira-lesson-1');
     expect(firstLesson.dataset.state).toBe('current');
     await user.click(firstLesson);
 
@@ -86,12 +87,12 @@ describe('completing a lesson', () => {
     await user.click(screen.getByTestId('lesson-done'));
 
     // Back home, the lesson now reads as done and progress was saved.
-    const afterwards = await screen.findByTestId('lesson-level-1-unit-1-lesson-1');
+    const afterwards = await screen.findByTestId('lesson-region-hira-lesson-1');
     expect(afterwards.dataset.state).toBe('done');
 
     const stats = await db.stats.get('stats');
     expect(stats?.xp).toBeGreaterThan(0);
-    expect(stats?.lessonsCompleted).toContain('level-1-unit-1-lesson-1');
+    expect(stats?.lessonsCompleted).toContain('region-hira-lesson-1');
     expect(await db.progress.count()).toBeGreaterThan(0);
   });
 });

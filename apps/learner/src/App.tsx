@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { dueOrder } from './domain/srs.ts';
+import { leavesRegion, planJourney, type RegionPlan } from './domain/journey.ts';
 import { isTeachable } from './domain/teachable.ts';
 import { WORDS_PER_LESSON } from './domain/lesson.ts';
 import type { LessonScore } from './domain/xp.ts';
@@ -17,6 +18,7 @@ import { Profile } from './screens/Profile.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { WordBank } from './screens/WordBank.tsx';
 import { Banner } from './ui/Banner.tsx';
+import { RegionFlight } from './ui/Flight.tsx';
 import { Screen } from './ui/Screen.tsx';
 
 type Route =
@@ -26,7 +28,9 @@ type Route =
   | { name: 'settings' }
   | { name: 'credits' }
   | { name: 'lesson'; lessonId: string; words: LearnerWord[]; review: boolean }
-  | { name: 'complete'; score: LessonScore; earnedXp: number };
+  | { name: 'complete'; lessonId: string; score: LessonScore; earnedXp: number; review: boolean }
+  /** Hudhud flying on to the next place, after the last lesson of one. */
+  | { name: 'flight'; to: RegionPlan };
 
 export function App() {
   return (
@@ -37,7 +41,7 @@ export function App() {
 }
 
 function Shell() {
-  const { ready, settings, words, progress, usingFixtures, offline } = useApp();
+  const { ready, settings, words, regions, stats, progress, usingFixtures, offline } = useApp();
   const [route, setRoute] = useState<Route>({ name: 'home' });
 
   const dueWords = useMemo(() => {
@@ -50,6 +54,20 @@ function Shell() {
     return words.filter((word) => dueIds.has(word.id) && isTeachable(word, settings.language));
   }, [progress, words, settings.language]);
 
+  // The journey, for one question: does finishing this lesson leave the place
+  // behind? Everything else about the path is the Home screen's business.
+  const journey = useMemo(
+    () =>
+      planJourney(
+        words,
+        stats.lessonsCompleted,
+        settings.language,
+        new Set(progress.keys()),
+        regions,
+      ),
+    [words, stats.lessonsCompleted, settings.language, progress, regions],
+  );
+
   if (!ready) {
     return (
       <Screen center>
@@ -61,7 +79,7 @@ function Shell() {
   if (!settings.onboarded) return <Onboarding />;
 
   const language = settings.language;
-  const inLesson = route.name === 'lesson' || route.name === 'complete';
+  const inLesson = route.name === 'lesson' || route.name === 'complete' || route.name === 'flight';
 
   return (
     <div className="min-h-dvh">
@@ -108,7 +126,15 @@ function Shell() {
             lessonId={route.lessonId}
             words={route.words}
             review={route.review}
-            onFinish={(score, earnedXp) => setRoute({ name: 'complete', score, earnedXp })}
+            onFinish={(score, earnedXp) =>
+              setRoute({
+                name: 'complete',
+                lessonId: route.lessonId,
+                score,
+                earnedXp,
+                review: route.review,
+              })
+            }
             onQuit={() => setRoute({ name: 'home' })}
           />
         )}
@@ -118,6 +144,20 @@ function Shell() {
             key="complete"
             score={route.score}
             earnedXp={route.earnedXp}
+            onDone={() => {
+              // The last lesson of a place: Hudhud flies on to the next one
+              // rather than walking back onto the path.
+              const next = route.review ? null : leavesRegion(journey, route.lessonId);
+              setRoute(next ? { name: 'flight', to: next } : { name: 'home' });
+            }}
+          />
+        )}
+
+        {route.name === 'flight' && (
+          <RegionFlight
+            key="flight"
+            to={route.to}
+            language={language}
             onDone={() => setRoute({ name: 'home' })}
           />
         )}

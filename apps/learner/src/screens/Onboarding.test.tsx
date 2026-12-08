@@ -20,6 +20,7 @@ vi.mock('../data/words.ts', () => ({
     lastSyncedAt: null,
   }),
   loadSurahs: async () => [],
+  loadRegions: async () => [],
 }));
 
 const { Onboarding } = await import('./Onboarding.tsx');

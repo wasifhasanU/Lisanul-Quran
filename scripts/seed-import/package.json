@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "backup": "node src/cli.ts backup",
     "sources": "node src/cli.ts sources",
     "dataset": "node src/cli.ts dataset",
     "load": "node src/cli.ts load",

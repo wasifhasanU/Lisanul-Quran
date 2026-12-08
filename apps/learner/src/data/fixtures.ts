@@ -15,6 +15,9 @@ import type { LearnerWord } from './types.ts';
 
 const MARKER = 'تَجْرِبَة';
 
+/** Which places the fixture words are spread over. */
+const FIXTURE_REGIONS = ['hira', 'thawr', 'nile'] as const;
+
 /** Enabled only by an explicit env flag, never silently. */
 export function fixturesEnabled(env: Record<string, unknown>): boolean {
   return env.VITE_USE_FIXTURES === 'true' || env.VITE_USE_FIXTURES === true;
@@ -47,15 +50,9 @@ function fixtureWord(index: number): LearnerWord {
     subject: 'everyday',
     subject_source: 'suggested',
     subject_confirmed: false,
-    placement: {
-      levelNumber: 1,
-      levelName: { bn: 'স্তর ১', en: 'Level 1' },
-      unitNumber: Math.floor((index - 1) / 10) + 1,
-      unitName: {
-        bn: `ইউনিট ${Math.floor((index - 1) / 10) + 1}`,
-        en: `Unit ${Math.floor((index - 1) / 10) + 1}`,
-      },
-    },
+    // Spread over the first places of the journey so the path has more than
+    // one stretch to draw. The places are real; these words are not.
+    region: FIXTURE_REGIONS[Math.floor((index - 1) / 20) % FIXTURE_REGIONS.length]!,
     expert_note: null,
     status: 'published',
     expert_reviewed: false,

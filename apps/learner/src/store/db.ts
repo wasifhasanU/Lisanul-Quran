@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Surah } from '@lisanul/shared';
+import type { JourneyRegion, Surah } from '@lisanul/shared';
 import type { LearnerWord } from '../data/types.ts';
 import { newSrsState, type SrsState } from '../domain/srs.ts';
 import { newStreakState, type StreakState } from '../domain/streak.ts';
@@ -57,6 +57,12 @@ export interface CachedSurah {
   cachedAt: string;
 }
 
+export interface CachedRegion {
+  key: string;
+  region: JourneyRegion;
+  cachedAt: string;
+}
+
 /**
  * A word's recitation URL, remembered so the lookup runs once per device.
  *
@@ -92,6 +98,7 @@ const db = new Dexie('lisanul-quran') as Dexie & {
   stats: EntityTable<Stats, 'id'>;
   words: EntityTable<CachedWord, 'id'>;
   surahs: EntityTable<CachedSurah, 'number'>;
+  regions: EntityTable<CachedRegion, 'key'>;
   audio: EntityTable<CachedAudio, 'key'>;
   meta: EntityTable<Meta, 'id'>;
 };
@@ -113,6 +120,11 @@ db.version(2).stores({
 // Audio URLs arrived later still. Same again: only the new table is added.
 db.version(3).stores({
   audio: 'key',
+});
+
+// The journey's regions, when the course became one path through places.
+db.version(4).stores({
+  regions: 'key',
 });
 
 export { db };
@@ -178,6 +190,23 @@ export async function getCachedWords(): Promise<LearnerWord[]> {
 export async function cacheSurahs(surahs: readonly Surah[]): Promise<void> {
   const cachedAt = new Date().toISOString();
   await db.surahs.bulkPut(surahs.map((surah) => ({ number: surah.number, surah, cachedAt })));
+}
+
+/**
+ * The journey's regions, cached like the words.
+ *
+ * The path is drawn from them — a place's name, and the colours its stretch is
+ * drawn in — so they have to be on the device for the path to look like itself
+ * on a plane (CLAUDE.md rule 5).
+ */
+export async function cacheRegions(regions: readonly JourneyRegion[]): Promise<void> {
+  const cachedAt = new Date().toISOString();
+  await db.regions.bulkPut(regions.map((region) => ({ key: region.key, region, cachedAt })));
+}
+
+export async function getCachedRegions(): Promise<JourneyRegion[]> {
+  const rows = await db.regions.toArray();
+  return rows.map((row) => row.region).sort((a, b) => a.number - b.number);
 }
 
 export async function getCachedSurahs(): Promise<Surah[]> {

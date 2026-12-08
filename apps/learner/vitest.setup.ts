@@ -41,3 +41,27 @@ Object.defineProperty(window, 'matchMedia', {
     removeEventListener() {},
   }),
 });
+
+// jsdom has no IntersectionObserver, which Motion uses to animate a region
+// into view as the path is scrolled. Nothing is observed in a test, so a stub
+// that reports nothing is enough.
+class StubIntersectionObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+  takeRecords() {
+    return [];
+  }
+  root = null;
+  rootMargin = '';
+  thresholds: number[] = [];
+}
+
+Object.defineProperty(window, 'IntersectionObserver', {
+  value: StubIntersectionObserver,
+  writable: true,
+});
+Object.defineProperty(globalThis, 'IntersectionObserver', {
+  value: StubIntersectionObserver,
+  writable: true,
+});

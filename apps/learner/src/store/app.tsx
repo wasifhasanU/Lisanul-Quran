@@ -7,9 +7,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { Surah } from '@lisanul/shared';
+import type { JourneyRegion, Surah } from '@lisanul/shared';
 import { FIXTURE_WORDS, fixturesEnabled } from '../data/fixtures.ts';
-import { loadPublishedWords, loadSurahs } from '../data/words.ts';
+import { loadPublishedWords, loadRegions, loadSurahs } from '../data/words.ts';
 import type { LearnerWord } from '../data/types.ts';
 import { review, type Grade } from '../domain/srs.ts';
 import { recordActivity, toLocalDate } from '../domain/streak.ts';
@@ -43,6 +43,11 @@ interface AppState {
   words: LearnerWord[];
   /** Surah names by number, for citing an example ayah. Empty until loaded. */
   surahs: Map<number, Surah>;
+  /**
+   * The journey's places, in the order the path travels through them. Empty
+   * until loaded, and the path then falls back to the list built into the app.
+   */
+  regions: JourneyRegion[];
   usingFixtures: boolean;
   offline: boolean;
   lastSyncedAt: string | null;
@@ -65,6 +70,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [words, setWords] = useState<LearnerWord[]>([]);
   const [surahs, setSurahs] = useState<Map<number, Surah>>(new Map());
+  const [regions, setRegions] = useState<JourneyRegion[]>([]);
   const [usingFixtures, setUsingFixtures] = useState(false);
   const [offline, setOffline] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -94,6 +100,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // nothing more, so this never holds up the app.
       void loadSurahs().then((loaded) => {
         if (!cancelled) setSurahs(new Map(loaded.map((surah) => [surah.number, surah])));
+      });
+
+      // The same for the places: without them the path still draws, in the
+      // names and colours the app was built with.
+      void loadRegions().then((loaded) => {
+        if (!cancelled) setRegions(loaded);
       });
 
       // Fixtures only step in when the database genuinely has nothing and the
@@ -181,6 +193,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ready,
       words,
       surahs,
+      regions,
       usingFixtures,
       offline,
       lastSyncedAt,
@@ -198,6 +211,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ready,
       words,
       surahs,
+      regions,
       usingFixtures,
       offline,
       lastSyncedAt,

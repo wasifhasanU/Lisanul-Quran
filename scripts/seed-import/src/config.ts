@@ -35,8 +35,15 @@ export const CANDIDATE_POOL = 1400;
  * blocks. These are the ones frequent enough to be worth an expert's time.
  */
 export const BUILDING_BLOCK_COUNT = 50;
-/** Words per unit. */
+/** Words per unit, for the two sets that arrive unpublished. */
 export const UNIT_SIZE = 10;
+/**
+ * Words in a lesson, as the learner app teaches them.
+ *
+ * The journey's regions are cut to whole lessons, so a lesson never straddles
+ * two places. It must stay in step with WORDS_PER_LESSON in the learner app.
+ */
+export const WORDS_PER_LESSON = 5;
 /** Bumping this makes every import_key new, so bump it only to re-key on purpose. */
 export const IMPORT_VERSION = 'seed-v1';
 

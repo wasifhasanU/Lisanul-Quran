@@ -1,13 +1,15 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { buildDataset, summarise, type Dataset } from './build.ts';
-import { DATASET_FILE } from './config.ts';
+import { DATASET_FILE, OUT_DIR } from './config.ts';
 import { writeCsv } from './csv.ts';
 import { explainMissing, fetchSources } from './fetch.ts';
-import { importDataset } from './import.ts';
+import { backupCourse, importDataset } from './import.ts';
 
 /**
  * Seed import CLI.
  *
+ *   pnpm backup   copy the course out of the database, before changing it
  *   pnpm sources  download/verify the source files
  *   pnpm dataset  assemble the dataset into out/seed-words.json
  *   pnpm load     write it to Supabase (needs .env)
@@ -37,6 +39,20 @@ async function run(command: string): Promise<void> {
       return;
     }
 
+    case 'backup': {
+      const course = await backupCourse();
+      const when = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+      const file = path.join(OUT_DIR, `course-backup-${when}.json`);
+      fs.mkdirSync(OUT_DIR, { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(course, null, 2), 'utf8');
+      console.log(
+        `Wrote ${file}\n  ${course.words.length} words, ${course.levels.length} levels, ` +
+          `${course.units.length} units, ${course.regions.length} regions, ` +
+          `${course.examples.length} examples`,
+      );
+      return;
+    }
+
     case 'dataset': {
       const report = await fetchSources();
       if (report.missing.length > 0) {
@@ -57,8 +73,9 @@ async function run(command: string): Promise<void> {
       console.log(
         `  inserted ${result.inserted}, updated ${result.updated}, ` +
           (result.leftAlone > 0 ? `${result.leftAlone} left entirely to their experts, ` : '') +
-          `${result.levelIds.size} levels, ${result.unitsCreated} units` +
+          `${result.regionsWritten} regions, ${result.unitsCreated} units` +
           (result.unitsRemoved > 0 ? ` (${result.unitsRemoved} emptied ones removed)` : '') +
+          (result.levelsRemoved > 0 ? `, ${result.levelsRemoved} emptied level(s) removed` : '') +
           `, ${result.examplesWritten} examples, ${result.surahsWritten} surah names`,
       );
       if (result.protectedWords > 0) {
@@ -90,7 +107,9 @@ async function run(command: string): Promise<void> {
     }
 
     default:
-      throw new Error(`Unknown command "${command}". Use sources | dataset | load | csv | all.`);
+      throw new Error(
+        `Unknown command "${command}". Use backup | sources | dataset | load | csv | all.`,
+      );
   }
 }
 
