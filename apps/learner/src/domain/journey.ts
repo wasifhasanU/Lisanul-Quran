@@ -1,4 +1,5 @@
 import { REGIONS, type JourneyRegion, type RegionTheme } from '@lisanul/shared';
+import type { Finished } from './gifts.ts';
 import { lessonsFor, WORDS_PER_LESSON } from './lesson.ts';
 import { isTeachable } from './teachable.ts';
 import type { LearnerWord, Language } from '../data/types.ts';
@@ -143,6 +144,72 @@ export function planJourney(
   }
 
   return plans;
+}
+
+/**
+ * A place's name in both languages at once.
+ *
+ * A gift says why it was given, and it is kept in both languages because the
+ * learner may read it back in the other one years later; the path only ever
+ * needs the one they are learning in.
+ */
+export function regionNames(
+  key: string,
+  regions: readonly JourneyRegion[] = [],
+): { en: string; bn: string } {
+  const place = regionIndex(regions).get(key);
+  return place ? { en: place.name_en, bn: place.name_bn } : { en: key, bn: key };
+}
+
+/**
+ * Every place on the journey, in the order it is walked, named in the language
+ * being learned — whether or not the learner has reached it.
+ *
+ * This is what the passport is a list of: the places are a fixed itinerary,
+ * and a page with nothing on it yet is part of the point.
+ */
+export function placesInOrder(
+  regions: readonly JourneyRegion[] = [],
+  language: Language = 'en',
+): Array<{ key: string; number: number; name: string; about: string; theme: RegionTheme }> {
+  const places = [...regionIndex(regions).entries()].map(([key, place]) => ({
+    key,
+    number: place.number,
+    name: language === 'bn' ? place.name_bn : place.name_en,
+    about: language === 'bn' ? place.about_bn : place.about_en,
+    theme: place.theme,
+  }));
+  return places.sort((a, b) => a.number - b.number);
+}
+
+/**
+ * What a learner has just finished, in the terms the gift rules are written
+ * in: which lesson, where it was, and whether it was the last of that place.
+ *
+ * A review belongs to no place on the path — it covers ground already walked —
+ * so it is not a finished lesson here, and earns nothing.
+ */
+export function finishedLesson(
+  plan: readonly RegionPlan[],
+  lessonId: string,
+  regions: readonly JourneyRegion[],
+  perfect: boolean,
+): Finished | null {
+  const place = plan.find((region) =>
+    region.lessons.some((lesson) => lesson.lessonId === lessonId),
+  );
+  const lesson = place?.lessons.find((one) => one.lessonId === lessonId);
+  if (!place || !lesson) return null;
+
+  return {
+    lessonId,
+    lessonNumber: lesson.lessonNumber,
+    words: lesson.words,
+    region: place.key,
+    regionName: regionNames(place.key, regions),
+    leftTheRegion: place.lessons.at(-1)?.lessonId === lessonId,
+    perfect,
+  };
 }
 
 /** Every lesson of the journey, in order. */

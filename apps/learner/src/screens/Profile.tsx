@@ -2,16 +2,23 @@ import { motion } from 'motion/react';
 import { digits } from '../copy.ts';
 import { computeCoverage, TOTAL_QURAN_SEGMENTS } from '../domain/coverage.ts';
 import { displayedStreak } from '../domain/streak.ts';
+import { passport } from '../domain/gifts.ts';
+import { placesInOrder } from '../domain/journey.ts';
 import { useApp } from '../store/app.tsx';
+import { Khatam } from '../ui/Khatam.tsx';
 import { Screen } from '../ui/Screen.tsx';
 
-export function Profile() {
-  const { words, progress, stats, settings } = useApp();
+export function Profile({ onVault }: { onVault: () => void }) {
+  const { words, progress, stats, settings, gifts, regions } = useApp();
   const language = settings.language;
   const now = new Date();
 
   const learnedWords = words.filter((word) => progress.has(word.id));
   const coverage = computeCoverage({ counts: learnedWords.map((word) => word.quran_count) });
+
+  const stamped = passport(placesInOrder(regions, language), gifts).filter(
+    (stamp) => stamp.gift,
+  ).length;
 
   const tiles = [
     [language === 'bn' ? 'শেখা শব্দ' : 'Words learned', digits(learnedWords.length, language)],
@@ -36,12 +43,36 @@ export function Profile() {
         ))}
       </div>
 
-      {stats.streak.freezes > 0 && (
+      {stats.streak.feathers > 0 && (
         <p className="mt-3 text-center text-xs text-muted">
-          {stats.streak.freezes}{' '}
-          {language === 'bn' ? 'টি স্ট্রিক ফ্রিজ জমা আছে' : 'streak freeze(s) saved'}
+          {digits(stats.streak.feathers, language)}{' '}
+          {language === 'bn'
+            ? 'টি হুদহুদের পালক জমা আছে'
+            : `Hudhud feather${stats.streak.feathers === 1 ? '' : 's'} in hand`}
         </p>
       )}
+
+      <button
+        type="button"
+        onClick={onVault}
+        data-testid="open-vault"
+        className="card mt-6 flex w-full items-center gap-4 px-5 py-4 text-start"
+      >
+        <Khatam size={36} fill={gifts.length > 0 ? 'foil' : 'none'} strokeWidth={5} />
+        <span className="flex-1">
+          <span className="block text-sm font-semibold">
+            {language === 'bn' ? 'উপহার সংগ্রহ' : 'Gift Vault'}
+          </span>
+          <span className="mt-0.5 block text-[11px] text-muted">
+            {language === 'bn'
+              ? `${digits(gifts.length, language)}টি উপহার · পাসপোর্টে ${digits(stamped, language)}টি ছাপ`
+              : `${digits(gifts.length, language)} gifts · ${digits(stamped, language)} passport stamps`}
+          </span>
+        </span>
+        <span aria-hidden="true" className="text-muted">
+          →
+        </span>
+      </button>
 
       <section className="card mt-6 px-5 py-6">
         <h2 className="text-sm font-semibold">

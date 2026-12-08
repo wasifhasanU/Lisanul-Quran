@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { dueOrder } from './domain/srs.ts';
-import { leavesRegion, planJourney, type RegionPlan } from './domain/journey.ts';
+import { finishedLesson, leavesRegion, planJourney, type RegionPlan } from './domain/journey.ts';
+import { accuracy } from './domain/xp.ts';
+import type { Gift } from './domain/gifts.ts';
 import { isTeachable } from './domain/teachable.ts';
 import { WORDS_PER_LESSON } from './domain/lesson.ts';
 import type { LessonScore } from './domain/xp.ts';
@@ -16,6 +18,7 @@ import { copy } from './copy.ts';
 import { Onboarding } from './screens/Onboarding.tsx';
 import { Profile } from './screens/Profile.tsx';
 import { Settings } from './screens/Settings.tsx';
+import { Vault } from './screens/Vault.tsx';
 import { WordBank } from './screens/WordBank.tsx';
 import { Banner } from './ui/Banner.tsx';
 import { RegionFlight } from './ui/Flight.tsx';
@@ -27,8 +30,17 @@ type Route =
   | { name: 'profile' }
   | { name: 'settings' }
   | { name: 'credits' }
+  | { name: 'vault' }
   | { name: 'lesson'; lessonId: string; words: LearnerWord[]; review: boolean }
-  | { name: 'complete'; lessonId: string; score: LessonScore; earnedXp: number; review: boolean }
+  | {
+      name: 'complete';
+      lessonId: string;
+      score: LessonScore;
+      earnedXp: number;
+      review: boolean;
+      /** What this lesson earned, if anything. Usually nothing. */
+      given: Gift[];
+    }
   /** Hudhud flying on to the next place, after the last lesson of one. */
   | { name: 'flight'; to: RegionPlan };
 
@@ -41,7 +53,8 @@ export function App() {
 }
 
 function Shell() {
-  const { ready, settings, words, regions, stats, progress, usingFixtures, offline } = useApp();
+  const { ready, settings, words, regions, stats, progress, usingFixtures, offline, awardGifts } =
+    useApp();
   const [route, setRoute] = useState<Route>({ name: 'home' });
 
   const dueWords = useMemo(() => {
@@ -126,15 +139,19 @@ function Shell() {
             lessonId={route.lessonId}
             words={route.words}
             review={route.review}
-            onFinish={(score, earnedXp) =>
-              setRoute({
-                name: 'complete',
-                lessonId: route.lessonId,
-                score,
-                earnedXp,
-                review: route.review,
-              })
-            }
+            onFinish={(score, earnedXp) => {
+              const lessonId = route.lessonId;
+              const review = route.review;
+              void (async () => {
+                // A review earns no gifts: they are for ground just covered,
+                // and review covers ground already walked.
+                const finished = review
+                  ? null
+                  : finishedLesson(journey, lessonId, regions, accuracy(score) === 1);
+                const given = finished ? await awardGifts(finished) : [];
+                setRoute({ name: 'complete', lessonId, score, earnedXp, review, given });
+              })();
+            }}
             onQuit={() => setRoute({ name: 'home' })}
           />
         )}
@@ -144,6 +161,7 @@ function Shell() {
             key="complete"
             score={route.score}
             earnedXp={route.earnedXp}
+            given={route.given}
             onDone={() => {
               // The last lesson of a place: Hudhud flies on to the next one
               // rather than walking back onto the path.
@@ -163,7 +181,12 @@ function Shell() {
         )}
 
         {route.name === 'bank' && <WordBank key="bank" />}
-        {route.name === 'profile' && <Profile key="profile" />}
+        {route.name === 'profile' && (
+          <Profile key="profile" onVault={() => setRoute({ name: 'vault' })} />
+        )}
+        {route.name === 'vault' && (
+          <Vault key="vault" onBack={() => setRoute({ name: 'profile' })} />
+        )}
         {route.name === 'settings' && (
           <Settings key="settings" onCredits={() => setRoute({ name: 'credits' })} />
         )}

@@ -14,7 +14,8 @@ export const KHATAM_POINTS =
   '40,76 29.5,65.5 14.5,65.5 14.5,50.5 4,40 14.5,29.5 14.5,14.5 29.5,14.5';
 
 export interface KhatamProps {
-  size?: number;
+  /** A pixel count, or any CSS length the svg takes — '100%', say. */
+  size?: number | string;
   /** Flat colour inside the star, or 'foil' for beaten gold. */
   fill?: string | 'foil' | 'none';
   stroke?: string;

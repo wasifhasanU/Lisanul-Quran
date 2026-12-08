@@ -3,15 +3,19 @@ import { motion, useReducedMotion } from 'motion/react';
 import { digits } from '../copy.ts';
 import { accuracy, type LessonScore } from '../domain/xp.ts';
 import { displayedStreak } from '../domain/streak.ts';
+import { giftName, type Gift } from '../domain/gifts.ts';
 import { feedbackCelebrate } from '../audio/tones.ts';
 import { useApp } from '../store/app.tsx';
 import { CelebrationFlight } from '../ui/Flight.tsx';
 import { Khatam, Tick } from '../ui/Khatam.tsx';
+import { GiftFace, ShareGift } from '../ui/GiftView.tsx';
 import { Mascot } from '../ui/Mascot.tsx';
 
 interface Props {
   score: LessonScore;
   earnedXp: number;
+  /** What this lesson earned, if anything. Usually nothing. */
+  given: Gift[];
   onDone: () => void;
 }
 
@@ -22,7 +26,7 @@ interface Props {
  * meant to feel like something was earned and finished, without fireworks or
  * noise — the tone of the app is a quiet evening's study, not an arcade.
  */
-export function LessonComplete({ score, earnedXp, onDone }: Props) {
+export function LessonComplete({ score, earnedXp, given, onDone }: Props) {
   const { settings, stats } = useApp();
   const language = settings.language;
   const bn = language === 'bn';
@@ -92,6 +96,8 @@ export function LessonComplete({ score, earnedXp, onDone }: Props) {
             ))}
           </div>
 
+          {given.length > 0 && <Given gifts={given} language={language} />}
+
           <button
             type="button"
             onClick={onDone}
@@ -103,6 +109,44 @@ export function LessonComplete({ score, earnedXp, onDone }: Props) {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * What the lesson earned.
+ *
+ * One gift is shown, because one thing on a screen is the rule and because a
+ * row of three would make each of them worth less. Anything else earned at the
+ * same moment is counted in a line and waits in the vault.
+ */
+function Given({ gifts, language }: { gifts: Gift[]; language: 'en' | 'bn' }) {
+  const { words } = useApp();
+  const bn = language === 'bn';
+  const first = gifts[0]!;
+  const taught = words.filter((word) => first.wordIds.includes(word.id));
+
+  return (
+    <section className="mt-10 w-full max-w-xs" data-testid="lesson-gifts">
+      <p className="eyebrow text-center text-[10px] text-[color:var(--gold)]">
+        {bn ? 'একটি উপহার' : 'A gift for you'}
+      </p>
+      <div className="mt-3">
+        <GiftFace gift={first} words={taught} language={language} />
+      </div>
+      <p className="mt-3 text-center font-display text-base text-[color:var(--paper-bg)]">
+        {giftName(first.kind, language)}
+      </p>
+      {gifts.length > 1 && (
+        <p className="mt-1 text-center text-xs text-[color:var(--night-muted)]">
+          {bn
+            ? `আরও ${digits(gifts.length - 1, language)}টি উপহার সংগ্রহে রাখা হয়েছে।`
+            : `${digits(gifts.length - 1, language)} more waiting in your Gift Vault.`}
+        </p>
+      )}
+      <div className="mt-4">
+        <ShareGift gift={first} words={taught} language={language} />
+      </div>
+    </section>
   );
 }
 

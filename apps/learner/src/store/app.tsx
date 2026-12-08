@@ -10,23 +10,28 @@ import {
 import type { JourneyRegion, Surah } from '@lisanul/shared';
 import { FIXTURE_WORDS, fixturesEnabled } from '../data/fixtures.ts';
 import { loadPublishedWords, loadRegions, loadSurahs } from '../data/words.ts';
+import { giftsFor, type Finished, type Gift } from '../domain/gifts.ts';
 import type { LearnerWord } from '../data/types.ts';
 import { review, type Grade } from '../domain/srs.ts';
-import { recordActivity, toLocalDate } from '../domain/streak.ts';
+import { earnFeather, recordActivity, restoreStreak, toLocalDate } from '../domain/streak.ts';
 import { lessonXp, type LessonScore } from '../domain/xp.ts';
 import { applyTheme, watchSystemTheme } from '../ui/theme.ts';
 import {
   DEFAULT_SETTINGS,
   defaultStats,
   getAllProgress,
+  getGifts,
   getSettings,
   getStats,
+  keepGifts,
+  markGiftSeen,
   newProgress,
   putProgress,
   saveSettings,
   saveStats,
   type Settings,
   type Stats,
+  type StoredGift,
   type WordProgress,
 } from './db.ts';
 
@@ -60,6 +65,13 @@ interface AppState {
   /** Marks a word as introduced, so it counts as "learned". */
   introduceWord: (wordId: string) => Promise<void>;
   completeLesson: (lessonId: string, score: LessonScore) => Promise<number>;
+  /** Every gift this device has been given, newest first in the vault. */
+  gifts: StoredGift[];
+  /** Hands over whatever a finished lesson has earned, once. */
+  awardGifts: (finished: Finished) => Promise<Gift[]>;
+  markGiftSeen: (id: string) => Promise<void>;
+  /** Spends a feather to bring back the streak that is waiting. */
+  restoreStreak: () => Promise<void>;
   xpToday: number;
   resetEverything: () => Promise<void>;
 }
@@ -77,21 +89,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [stats, setStats] = useState<Stats>(defaultStats());
   const [progress, setProgress] = useState<Map<string, WordProgress>>(new Map());
+  const [gifts, setGifts] = useState<StoredGift[]>([]);
 
   useEffect(() => {
     let cancelled = false;
 
     void (async () => {
-      const [loadedSettings, loadedStats, loadedProgress] = await Promise.all([
+      const [loadedSettings, loadedStats, loadedProgress, loadedGifts] = await Promise.all([
         getSettings(),
         getStats(),
         getAllProgress(),
+        getGifts(),
       ]);
       if (cancelled) return;
 
       setSettings(loadedSettings);
       setStats(loadedStats);
       setProgress(new Map(loadedProgress.map((row) => [row.wordId, row])));
+      setGifts(loadedGifts);
 
       const result = await loadPublishedWords();
       if (cancelled) return;
@@ -177,6 +192,49 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return earned;
   }, []);
 
+  /**
+   * What a finished lesson earned.
+   *
+   * Nothing is given twice: a gift's id names the lesson or the place that
+   * earned it, so walking a lesson again adds nothing to the vault. A feather
+   * arrives as a gift and as a feather in hand at the same time — the card in
+   * the vault is the record of it, the feather is the thing itself.
+   */
+  const awardGifts = useCallback(async (finished: Finished) => {
+    const given = await keepGifts(giftsFor(finished, new Date()));
+    if (given.length === 0) return [];
+
+    setGifts(await getGifts());
+
+    const earnedFeathers = given.filter((gift) => gift.kind === 'feather').length;
+    if (earnedFeathers > 0) {
+      setStats((current) => {
+        let streak = current.streak;
+        for (let i = 0; i < earnedFeathers; i++) streak = earnFeather(streak);
+        const next = { ...current, streak };
+        void saveStats(next);
+        return next;
+      });
+    }
+    return given;
+  }, []);
+
+  const seeGift = useCallback(async (id: string) => {
+    await markGiftSeen(id);
+    setGifts(await getGifts());
+  }, []);
+
+  /** Spends a feather on the streak that is waiting, if one still is. */
+  const restore = useCallback(async () => {
+    setStats((current) => {
+      const streak = restoreStreak(current.streak, new Date());
+      if (streak === current.streak) return current;
+      const next = { ...current, streak };
+      void saveStats(next);
+      return next;
+    });
+  }, []);
+
   const resetEverything = useCallback(async () => {
     const { clearAll } = await import('./db.ts');
     await clearAll();
@@ -184,6 +242,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setStats(defaultStats());
     setProgress(new Map());
     setSurahs(new Map());
+    setGifts([]);
   }, []);
 
   const xpToday = stats.xpByDate[toLocalDate(new Date())] ?? 0;
@@ -204,6 +263,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       gradeWord,
       introduceWord,
       completeLesson,
+      gifts,
+      awardGifts,
+      markGiftSeen: seeGift,
+      restoreStreak: restore,
       xpToday,
       resetEverything,
     }),
@@ -222,6 +285,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       gradeWord,
       introduceWord,
       completeLesson,
+      gifts,
+      awardGifts,
+      seeGift,
+      restore,
       xpToday,
       resetEverything,
     ],

@@ -71,6 +71,15 @@ describe('completing a lesson', () => {
     let guard = 0;
     while (guard++ < 120) {
       if (screen.queryByTestId('lesson-done')) break;
+      // The last answer ends the lesson, and the completion screen arrives a
+      // moment later — what it was given has to be worked out first. Waiting
+      // for it here keeps the loop from answering a screen on its way out.
+      if (!screen.queryByTestId('lesson-quit')) {
+        await waitFor(() => expect(screen.queryByTestId('lesson-done')).not.toBeNull(), {
+          timeout: 10_000,
+        });
+        break;
+      }
       await answerOneStep(user);
     }
 
@@ -97,12 +106,36 @@ describe('completing a lesson', () => {
   });
 });
 
+/**
+ * Clicks something, unless it has already left the screen.
+ *
+ * Every step is read, then clicked, and a re-render in between leaves the node
+ * this test is holding detached. Clicking it then fails deep inside jsdom
+ * rather than saying anything useful, so it is checked first.
+ */
+async function click(
+  user: ReturnType<typeof userEvent.setup>,
+  node: Element | null | undefined,
+): Promise<void> {
+  if (!node || !node.isConnected) return;
+  try {
+    await user.click(node);
+  } catch {
+    // The screen can be replaced while the click is being delivered — the
+    // last answer of a lesson ends it. jsdom then fails somewhere deep in its
+    // selection handling, which says nothing about the app. The loop simply
+    // reads the screen again; if the lesson really is stuck, the wait for the
+    // completion screen below is what says so.
+    if (node.isConnected) throw new Error('the click failed on a live element');
+  }
+}
+
 /** Works out which exercise is on screen and answers it correctly. */
 async function answerOneStep(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   // Intro card
   const intro = screen.queryByTestId('intro-continue');
   if (intro) {
-    await user.click(intro);
+    await click(user, intro);
     return;
   }
 
@@ -112,8 +145,8 @@ async function answerOneStep(user: ReturnType<typeof userEvent.setup>): Promise<
       const wordButton = screen.queryByTestId(`match-word-${word.id}`);
       const meaningButton = screen.queryByTestId(`match-meaning-${word.id}`);
       if (wordButton && meaningButton && !wordButton.hasAttribute('disabled')) {
-        await user.click(wordButton);
-        await user.click(meaningButton);
+        await click(user, wordButton);
+        await click(user, meaningButton);
       }
     }
     await settle();
@@ -123,14 +156,14 @@ async function answerOneStep(user: ReturnType<typeof userEvent.setup>): Promise<
   // Flashcard
   const knowIt = screen.queryByRole('button', { name: 'I know it' });
   if (knowIt) {
-    await user.click(knowIt);
+    await click(user, knowIt);
     await settle();
     return;
   }
 
   // Spot the word: fixtures put the word at position 2, so index 1.
   if (screen.queryByText('Find the word in the ayah')) {
-    await user.click(screen.getByTestId('token-1'));
+    await click(user, screen.queryByTestId('token-1'));
     await settle();
     return;
   }
@@ -140,7 +173,7 @@ async function answerOneStep(user: ReturnType<typeof userEvent.setup>): Promise<
     const arabic = document.querySelector('[lang="ar"]')?.textContent?.trim() ?? '';
     const answer = MEANING_BY_ARABIC.get(arabic);
     if (answer) {
-      await user.click(screen.getByText(answer));
+      await click(user, screen.queryByText(answer));
       await settle();
       return;
     }
@@ -154,7 +187,7 @@ async function answerOneStep(user: ReturnType<typeof userEvent.setup>): Promise<
       (node) => node.textContent?.trim() === arabic,
     );
     if (target?.parentElement) {
-      await user.click(target.parentElement);
+      await click(user, target.parentElement);
       await settle();
       return;
     }

@@ -5,9 +5,12 @@ import type { LearnerWord } from '../data/types.ts';
 import {
   allLessons,
   currentStep,
+  finishedLesson,
   leavesRegion,
   lessonIdFor,
+  placesInOrder,
   planJourney,
+  regionNames,
   type RegionPlan,
 } from './journey.ts';
 
@@ -206,5 +209,56 @@ describe('progress across a change to the course', () => {
 
   it('names a lesson by the place it is in', () => {
     expect(lessonIdFor('sheba', 3)).toBe('region-sheba-lesson-3');
+  });
+});
+
+describe('what a finished lesson was', () => {
+  const plan = planJourney(journey(80), [], 'en');
+
+  it('says where the lesson was and how far along it is', () => {
+    const done = finishedLesson(plan, lessonIdFor('thawr', 2), [], false);
+    expect(done).toMatchObject({
+      lessonId: 'region-thawr-lesson-2',
+      lessonNumber: 6,
+      region: 'thawr',
+      leftTheRegion: false,
+      perfect: false,
+    });
+    expect(done!.words).toHaveLength(5);
+  });
+
+  it('names the place in both languages, so a gift can be read in either', () => {
+    const done = finishedLesson(plan, lessonIdFor('hira', 1), [], true);
+    expect(done!.regionName).toEqual({ en: 'Cave Hira', bn: 'হেরা গুহা' });
+    expect(done!.perfect).toBe(true);
+  });
+
+  it('knows the last lesson of a place for what it is', () => {
+    const last = plan[0]!.lessons.at(-1)!.lessonId;
+    expect(finishedLesson(plan, last, [], false)!.leftTheRegion).toBe(true);
+  });
+
+  it('has nothing to say about a lesson that is not on the path', () => {
+    expect(finishedLesson(plan, 'review-2026-12-08', [], false)).toBeNull();
+  });
+
+  it('takes a renamed place from the database over the one built in', () => {
+    const renamed = [
+      { ...REGIONS[0]!, name_en: 'Ghar Hira', name_bn: 'গারে হেরা' } as unknown as JourneyRegion,
+    ];
+    expect(regionNames('hira', renamed)).toEqual({ en: 'Ghar Hira', bn: 'গারে হেরা' });
+  });
+});
+
+describe('the places, for the passport', () => {
+  it('lists every place in the order the journey walks them', () => {
+    const places = placesInOrder([], 'en');
+    expect(places).toHaveLength(REGIONS.length);
+    expect(places.map((place) => place.number)).toEqual(places.map((_, index) => index + 1));
+    expect(places[0]!.name).toBe('Cave Hira');
+  });
+
+  it('names them in the language being learned', () => {
+    expect(placesInOrder([], 'bn')[0]!.name).toBe('হেরা গুহা');
   });
 });

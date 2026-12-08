@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { copy, digits } from '../copy.ts';
 import {
@@ -8,12 +8,13 @@ import {
   type LessonPlan,
   type RegionPlan,
 } from '../domain/journey.ts';
-import { displayedStreak } from '../domain/streak.ts';
+import { daysLeftToRestore, displayedStreak, restorable, type Lapse } from '../domain/streak.ts';
 import { goalProgress } from '../domain/xp.ts';
 import { isDue } from '../domain/srs.ts';
 import type { LearnerWord, Language } from '../data/types.ts';
 import { useApp } from '../store/app.tsx';
 import { Khatam, Tick } from '../ui/Khatam.tsx';
+import { Feather } from '../ui/GiftView.tsx';
 import { Mascot } from '../ui/Mascot.tsx';
 
 /**
@@ -42,7 +43,10 @@ interface Props {
 }
 
 export function Home({ onStartLesson, onReview }: Props) {
-  const { words, regions, settings, stats, progress } = useApp();
+  const { words, regions, settings, stats, progress, restoreStreak } = useApp();
+  // The offer to spend a feather, put away for this visit. It passes on its
+  // own after a few days; nothing is lost either way.
+  const [askedAlready, setAskedAlready] = useState(false);
   const now = new Date();
   const language = settings.language;
   const t = copy(language);
@@ -55,6 +59,7 @@ export function Home({ onStartLesson, onReview }: Props) {
 
   const taught = allLessons(journey).reduce((total, lesson) => total + lesson.words.length, 0);
   const here = currentStep(journey);
+  const waiting = askedAlready ? null : restorable(stats.streak, now);
 
   return (
     <div className="tone-dark min-h-dvh">
@@ -67,6 +72,16 @@ export function Home({ onStartLesson, onReview }: Props) {
               xp={stats.xp}
               goal={goalProgress(xpToday, settings.dailyGoalMinutes)}
             />
+
+            {waiting && (
+              <Restore
+                language={language}
+                lapse={waiting}
+                now={now}
+                onUse={() => void restoreStreak()}
+                onLater={() => setAskedAlready(true)}
+              />
+            )}
 
             {here && (
               <Standing
@@ -178,6 +193,71 @@ function Pill({ children }: { children: React.ReactNode }) {
 }
 
 /** Where the learner is standing: the place, and how far along the path. */
+/**
+ * The streak that is waiting, and the feather that would bring it back.
+ *
+ * Said once, plainly, and only while the chance is still there (spec 3.7).
+ * There is no countdown ticking down on screen, no "don't lose it!", and no
+ * way to buy a feather — this card can only ever spend one that was earned.
+ * "Not now" puts it away without argument.
+ */
+function Restore({
+  language,
+  lapse,
+  now,
+  onUse,
+  onLater,
+}: {
+  language: Language;
+  lapse: Lapse;
+  now: Date;
+  onUse: () => void;
+  onLater: () => void;
+}) {
+  const bn = language === 'bn';
+  const days = digits(lapse.length, language);
+  const left = digits(daysLeftToRestore(lapse, now), language);
+
+  return (
+    <section
+      data-testid="restore-streak"
+      className="mb-8 rounded-3xl border border-gold/35 bg-raised/50 px-5 py-5"
+    >
+      <div className="flex items-start gap-4">
+        <Feather size={40} />
+        <div className="flex-1">
+          <p className="font-display text-base">
+            {bn ? `${days} দিনের ধারাটি অপেক্ষা করছে` : `Your ${days}-day streak is waiting`}
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-muted">
+            {bn
+              ? `হুদহুদের একটি পালক দিলে ধারাটি ফিরে আসবে। আরও ${left} দিন সুযোগ আছে।`
+              : `A Hudhud feather will bring it back. The chance is here for ${left} more ${daysLeftToRestore(lapse, now) === 1 ? 'day' : 'days'}.`}
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-4 flex gap-3">
+        <button
+          type="button"
+          onClick={onUse}
+          data-testid="use-feather"
+          className="foil min-h-11 flex-1 rounded-2xl px-4 py-2.5 font-display text-sm text-[color:var(--night-bg)]"
+        >
+          {bn ? 'একটি পালক দিন' : 'Use a feather'}
+        </button>
+        <button
+          type="button"
+          onClick={onLater}
+          className="min-h-11 rounded-2xl border border-line px-4 py-2.5 text-sm text-muted"
+        >
+          {bn ? 'এখন নয়' : 'Not now'}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function Standing({
   language,
   region,

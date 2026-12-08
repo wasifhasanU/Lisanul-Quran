@@ -1,8 +1,9 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { JourneyRegion, Surah } from '@lisanul/shared';
 import type { LearnerWord } from '../data/types.ts';
+import type { Gift } from '../domain/gifts.ts';
 import { newSrsState, type SrsState } from '../domain/srs.ts';
-import { newStreakState, type StreakState } from '../domain/streak.ts';
+import { newStreakState, readStreak, type StreakState } from '../domain/streak.ts';
 import type { DailyGoalMinutes } from '../domain/xp.ts';
 import type { Language } from '../data/types.ts';
 
@@ -57,6 +58,17 @@ export interface CachedSurah {
   cachedAt: string;
 }
 
+/**
+ * A gift the learner has been given.
+ *
+ * Kept on the device with everything else: there is no sign-in, so a gift
+ * belongs to this device the way the progress does.
+ */
+export interface StoredGift extends Gift {
+  /** Looked at least once, so the vault can mark what is new. */
+  seen: boolean;
+}
+
 export interface CachedRegion {
   key: string;
   region: JourneyRegion;
@@ -99,6 +111,7 @@ const db = new Dexie('lisanul-quran') as Dexie & {
   words: EntityTable<CachedWord, 'id'>;
   surahs: EntityTable<CachedSurah, 'number'>;
   regions: EntityTable<CachedRegion, 'key'>;
+  gifts: EntityTable<StoredGift, 'id'>;
   audio: EntityTable<CachedAudio, 'key'>;
   meta: EntityTable<Meta, 'id'>;
 };
@@ -125,6 +138,11 @@ db.version(3).stores({
 // The journey's regions, when the course became one path through places.
 db.version(4).stores({
   regions: 'key',
+});
+
+// Gifts, when there was something to be given.
+db.version(5).stores({
+  gifts: 'id, kind, earnedAt',
 });
 
 export { db };
@@ -161,7 +179,36 @@ export async function saveSettings(patch: Partial<Settings>): Promise<Settings> 
 }
 
 export async function getStats(): Promise<Stats> {
-  return (await db.stats.get('stats')) ?? defaultStats();
+  const stored = await db.stats.get('stats');
+  if (!stored) return defaultStats();
+  // Streaks were kept with freezes before feathers; `readStreak` carries a
+  // stored one across without anybody losing what they had.
+  return { ...stored, streak: readStreak(stored.streak) };
+}
+
+/**
+ * Keeps a gift, once.
+ *
+ * Gift ids name what earned them — this lesson, that place — so finishing the
+ * same lesson again gives nothing twice, and the one already kept kept its
+ * own date.
+ */
+export async function keepGifts(gifts: readonly Gift[]): Promise<Gift[]> {
+  const given: Gift[] = [];
+  for (const gift of gifts) {
+    if (await db.gifts.get(gift.id)) continue;
+    await db.gifts.put({ ...gift, seen: false });
+    given.push(gift);
+  }
+  return given;
+}
+
+export async function getGifts(): Promise<StoredGift[]> {
+  return db.gifts.toArray();
+}
+
+export async function markGiftSeen(id: string): Promise<void> {
+  await db.gifts.update(id, { seen: true });
 }
 
 export async function saveStats(stats: Stats): Promise<void> {
@@ -269,6 +316,8 @@ export async function clearAll(): Promise<void> {
     db.stats.clear(),
     db.words.clear(),
     db.surahs.clear(),
+    db.regions.clear(),
+    db.gifts.clear(),
     db.audio.clear(),
     db.meta.clear(),
   ]);
