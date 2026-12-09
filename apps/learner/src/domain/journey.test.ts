@@ -6,7 +6,9 @@ import {
   allLessons,
   currentStep,
   finishedLesson,
+  finishesJourney,
   leavesRegion,
+  opensJourney,
   lessonIdFor,
   placesInOrder,
   planJourney,
@@ -71,6 +73,7 @@ describe('the journey', () => {
     const renamed: JourneyRegion[] = [
       {
         key: 'hira',
+        journey: 1,
         number: 1,
         name_en: 'Jabal al-Nour',
         name_bn: 'জাবালুন নূর',
@@ -136,6 +139,34 @@ describe('the journey', () => {
     const plan = planJourney([{ ...first!, region: null }, ...rest], [], 'en');
     expect(words(plan)).toHaveLength(10);
     expect(plan.at(-1)!.lessons.at(-1)!.words.at(-1)!.id).toBe('w-0');
+  });
+});
+
+describe('the end of a journey', () => {
+  const plan = planJourney(journey(80), [], 'en');
+
+  it('is the last lesson of the last place, and nowhere else', () => {
+    const last = plan.at(-1)!.lessons.at(-1)!;
+    expect(finishesJourney(plan, last.lessonId)).toBe(1);
+
+    // Finishing any earlier place ends a place, not a journey.
+    expect(finishesJourney(plan, plan[0]!.lessons.at(-1)!.lessonId)).toBeNull();
+    expect(finishesJourney(plan, plan[0]!.lessons[0]!.lessonId)).toBeNull();
+  });
+
+  it('comes where the next place belongs to the next journey', () => {
+    // Two journeys, the second opening at the third place.
+    const split = plan.map((place, at) => ({ ...place, journey: at < 2 ? 1 : 2 }));
+    expect(finishesJourney(split, split[1]!.lessons.at(-1)!.lessonId)).toBe(1);
+    expect(finishesJourney(split, split[0]!.lessons.at(-1)!.lessonId)).toBeNull();
+    expect(opensJourney(split, 0)).toBe(true);
+    expect(opensJourney(split, 1)).toBe(false);
+    expect(opensJourney(split, 2)).toBe(true);
+  });
+
+  it('is nothing at all for a lesson that is not on the path', () => {
+    expect(finishesJourney(plan, 'nowhere:1')).toBeNull();
+    expect(opensJourney(plan, 99)).toBe(false);
   });
 });
 

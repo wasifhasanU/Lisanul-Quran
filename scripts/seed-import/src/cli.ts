@@ -4,6 +4,8 @@ import { buildDataset, summarise, type Dataset } from './build.ts';
 import { DATASET_FILE, OUT_DIR } from './config.ts';
 import { writeCsv } from './csv.ts';
 import { explainMissing, fetchSources } from './fetch.ts';
+import { freeze, FROZEN_FILE, readFrozen, writeFrozen } from './frozen.ts';
+import { reviewGlosses, writeGlossReview } from './glosses.ts';
 import { backupCourse, importDataset } from './import.ts';
 import { loadCorpus } from './parse/corpus.ts';
 import { countSurahs, summariseSurahCounts, writeSurahCounts } from './surah-counts.ts';
@@ -14,6 +16,8 @@ import { countSurahs, summariseSurahCounts, writeSurahCounts } from './surah-cou
  *   pnpm backup   copy the course out of the database, before changing it
  *   pnpm sources  download/verify the source files
  *   pnpm dataset  assemble the dataset into out/seed-words.json
+ *   pnpm freeze   write the arranged path down, so it never moves again
+ *   pnpm glosses  review the meanings that read like a verse, for an expert
  *   pnpm load     write it to Supabase (needs .env)
  *   pnpm csv      write the expert review sheet
  *   pnpm surahs   write the learner app's per-surah occurrence counts
@@ -69,6 +73,30 @@ async function run(command: string): Promise<void> {
       return;
     }
 
+    case 'freeze': {
+      const dataset = loadDataset();
+      const already = readFrozen();
+      const settled = new Set(already?.regions.map((r) => r.key) ?? []);
+      const fresh = dataset.regions.filter((region) => !settled.has(region.key));
+      if (already && fresh.length === 0) {
+        console.log(`Nothing new to settle — ${FROZEN_FILE} already holds every place.`);
+        return;
+      }
+
+      const written = freeze({
+        regions: dataset.regions,
+        words: dataset.words.filter((word) => word.region),
+      });
+      writeFrozen(written);
+      console.log(
+        `Wrote ${FROZEN_FILE}\n  ${written.regions.length} places, ` +
+          `${Object.keys(written.words).length} words. ` +
+          (already ? `${fresh.length} newly settled.` : 'The path is now authored: it is read ') +
+          (already ? '' : 'from this file from here on, and does not move again.'),
+      );
+      return;
+    }
+
     case 'load': {
       const dataset = loadDataset();
       console.log(`Importing ${dataset.words.length} words…`);
@@ -107,6 +135,21 @@ async function run(command: string): Promise<void> {
       const file = writeSurahCounts(counts);
       console.log(summariseSurahCounts(counts).join('\n'));
       console.log(`Wrote ${file}`);
+      return;
+    }
+
+    case 'glosses': {
+      const dataset = loadDataset();
+      const published = dataset.words.filter((word) => word.status === 'published');
+      const reviews = reviewGlosses(published);
+      const file = writeGlossReview(reviews);
+      const withSuggestion = reviews.filter((review) => review.suggestion_en).length;
+      console.log(
+        `Wrote ${file}\n  ${reviews.length} of ${published.length} glosses read like a verse ` +
+          `rather than a word.\n  ${withSuggestion} have a plainer gloss the source itself ` +
+          `gave; ${reviews.length - withSuggestion} do not, and are left empty for an expert.\n` +
+          '  Nothing was changed: this is a review.',
+      );
       return;
     }
 

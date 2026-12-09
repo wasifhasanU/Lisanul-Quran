@@ -177,6 +177,8 @@ export interface Surah {
  */
 export interface JourneyRegion {
   key: string;
+  /** Which journey this place belongs to, from 1. */
+  journey: number;
   /** Where the place comes in the journey, from 1. */
   number: number;
   name_en: string;

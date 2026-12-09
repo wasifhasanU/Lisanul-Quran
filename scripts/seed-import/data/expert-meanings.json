@@ -1,0 +1,17 @@
+{
+  "note": "Meanings an expert has settled, which the vote across occurrences must not undo on the next import. Every wording here is QUL's own at a named occurrence of the word — quoted in taken_from with the ayah — apart from a dropped leading English article, which belongs to the verse and not to the card. The import refuses an entry whose wording is no longer among that word's own glosses. Nothing in this file is written by us (CLAUDE.md rule 1). See src/parse/expert-meanings.ts.",
+  "source": "QUL — English word-by-word translation (resource 92) and Bengali word-by-word translation (resource 94), quran.com's Quranic Universal Library.",
+  "words": {
+    "seed-v1:lemma:Eabod:N": {
+      "arabic": "عَبْد",
+      "meaning_en": "servant",
+      "meaning_bn": "বান্দা",
+      "decided": "2026-12-09",
+      "because": "The vote returned \"a slave\" on 45% agreement, which is the harsher of the two readings the source itself gives and the one least suited to a card a learner meets early. The source's own wording at 17:3 and 18:65 is \"a servant\"; its Bangla at 4:172 and 72:19 is \"বান্দা\". Both are kept.",
+      "taken_from": {
+        "meaning_en": "QUL — English word-by-word translation (resource 92) — \"a servant\" at 17:3 word 8 and 18:65 word 2, both written عَبْدًا as the card writes the word; the English article dropped",
+        "meaning_bn": "QUL — Bengali word-by-word translation (resource 94) — \"বান্দা\" at 4:172 word 6 and 72:19 word 4"
+      }
+    }
+  }
+}

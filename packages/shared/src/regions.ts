@@ -27,6 +27,8 @@ export interface AyahRange {
 export interface Region {
   /** Stable key, used in the database and in the path. */
   key: string;
+  /** Which journey this place belongs to, from 1. */
+  journey: number;
   /** Where it comes in the journey, from 1. */
   number: number;
   name_en: string;
@@ -52,6 +54,7 @@ const range = (surah: number, first: number, last = first): AyahRange => ({ sura
 export const REGIONS: Region[] = [
   {
     key: 'hira',
+    journey: 1,
     number: 1,
     name_en: 'Cave Hira',
     name_bn: 'হেরা গুহা',
@@ -62,6 +65,7 @@ export const REGIONS: Region[] = [
   },
   {
     key: 'thawr',
+    journey: 1,
     number: 2,
     name_en: 'Cave Thawr',
     name_bn: 'ছাওর গুহা',
@@ -72,6 +76,7 @@ export const REGIONS: Region[] = [
   },
   {
     key: 'kaaba',
+    journey: 1,
     number: 3,
     name_en: 'The Kaaba, Makkah',
     name_bn: 'কাবা, মক্কা',
@@ -82,6 +87,7 @@ export const REGIONS: Region[] = [
   },
   {
     key: 'nile',
+    journey: 1,
     number: 4,
     name_en: 'The River Nile',
     name_bn: 'নীল নদ',
@@ -92,6 +98,7 @@ export const REGIONS: Region[] = [
   },
   {
     key: 'tur',
+    journey: 1,
     number: 5,
     name_en: 'Mount Tur',
     name_bn: 'তূর পর্বত',
@@ -102,6 +109,7 @@ export const REGIONS: Region[] = [
   },
   {
     key: 'red-sea',
+    journey: 1,
     number: 6,
     name_en: 'The Red Sea',
     name_bn: 'লোহিত সাগর',
@@ -112,6 +120,7 @@ export const REGIONS: Region[] = [
   },
   {
     key: 'well-of-yusuf',
+    journey: 1,
     number: 7,
     name_en: 'The Well, and Egypt',
     name_bn: 'কূপ ও মিশর',
@@ -122,6 +131,7 @@ export const REGIONS: Region[] = [
   },
   {
     key: 'judi',
+    journey: 1,
     number: 8,
     name_en: 'Mount Judi',
     name_bn: 'জুদি পর্বত',
@@ -132,6 +142,7 @@ export const REGIONS: Region[] = [
   },
   {
     key: 'cave-of-the-sleepers',
+    journey: 1,
     number: 9,
     name_en: 'The Cave of the Sleepers',
     name_bn: 'গুহার সঙ্গীরা',
@@ -142,6 +153,7 @@ export const REGIONS: Region[] = [
   },
   {
     key: 'aqsa',
+    journey: 1,
     number: 10,
     name_en: 'Masjid al-Aqsa',
     name_bn: 'মসজিদুল আকসা',
@@ -152,6 +164,7 @@ export const REGIONS: Region[] = [
   },
   {
     key: 'badr',
+    journey: 1,
     number: 11,
     name_en: 'Badr',
     name_bn: 'বদর',
@@ -162,6 +175,7 @@ export const REGIONS: Region[] = [
   },
   {
     key: 'madinah',
+    journey: 1,
     number: 12,
     name_en: 'Madinah',
     name_bn: 'মদিনা',
@@ -172,6 +186,7 @@ export const REGIONS: Region[] = [
   },
   {
     key: 'arafah',
+    journey: 1,
     number: 13,
     name_en: 'Arafah',
     name_bn: 'আরাফাহ',
@@ -182,6 +197,7 @@ export const REGIONS: Region[] = [
   },
   {
     key: 'sheba',
+    journey: 1,
     number: 14,
     name_en: 'Sheba',
     name_bn: 'সাবা',
@@ -192,7 +208,55 @@ export const REGIONS: Region[] = [
   },
 ];
 
+/**
+ * A journey: one arc of the path, with a beginning and an end.
+ *
+ * The path is not an endless corridor of places. It is cut into journeys, and
+ * a journey goes somewhere and arrives: the first opens in the cave where the
+ * first word was read, and closes in the valley of Sheba, which is where
+ * Hudhud himself flew home with news of a throne and a sun. A learner who
+ * reaches the end of one has finished something, not merely stopped.
+ *
+ * `opens` and `closes` are pinned: the place a journey starts at and the place
+ * it ends at are chosen, not computed. Everything between them is settled by
+ * the words — see scripts/seed-import/src/journey.ts — and then frozen, so it
+ * never moves under a learner who has already walked it.
+ */
+export interface Journey {
+  number: number;
+  name_en: string;
+  name_bn: string;
+  /** The region this journey opens at. */
+  opens: string;
+  /** The region it ends at: its finale. */
+  closes: string;
+}
+
+export const JOURNEYS: Journey[] = [
+  {
+    number: 1,
+    name_en: 'Journey 1',
+    name_bn: 'যাত্রা ১',
+    opens: 'hira',
+    closes: 'sheba',
+  },
+];
+
 export const REGION_KEYS = REGIONS.map((region) => region.key);
+
+export function journeyByNumber(number: number): Journey | undefined {
+  return JOURNEYS.find((journey) => journey.number === number);
+}
+
+/** The places of one journey, in the order the path travels through them. */
+export function regionsOfJourney(number: number, regions: readonly Region[] = REGIONS): Region[] {
+  return regions.filter((region) => region.journey === number).sort((a, b) => a.number - b.number);
+}
+
+/** A journey's name in the language being learned. */
+export function journeyName(journey: Journey, language: 'bn' | 'en'): string {
+  return language === 'bn' ? journey.name_bn : journey.name_en;
+}
 
 export function regionByKey(key: string | null | undefined): Region | undefined {
   return REGIONS.find((region) => region.key === key);

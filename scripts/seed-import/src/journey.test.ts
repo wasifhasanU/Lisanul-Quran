@@ -15,6 +15,7 @@ import type { Entry } from './frequency.ts';
 
 const region = (key: string, surah: number, first: number, last = first): Region => ({
   key,
+  journey: 1,
   number: 1,
   name_en: key,
   name_bn: key,

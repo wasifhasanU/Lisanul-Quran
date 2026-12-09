@@ -1,7 +1,13 @@
 import { useMemo, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { dueOrder } from './domain/srs.ts';
-import { finishedLesson, leavesRegion, planJourney, type RegionPlan } from './domain/journey.ts';
+import {
+  finishedLesson,
+  finishesJourney,
+  leavesRegion,
+  planJourney,
+  type RegionPlan,
+} from './domain/journey.ts';
 import { DevFlight } from './ui/DevFlight.tsx';
 import { chapterOpenedBy } from './domain/storyline.ts';
 import { accuracy } from './domain/xp.ts';
@@ -29,6 +35,7 @@ import { Settings } from './screens/Settings.tsx';
 import { Stories } from './screens/Stories.tsx';
 import { Storyline } from './screens/Storyline.tsx';
 import { Chapter } from './ui/Chapter.tsx';
+import { JourneyComplete } from './screens/JourneyComplete.tsx';
 import { Vault } from './screens/Vault.tsx';
 import { WordBank } from './screens/WordBank.tsx';
 import { Banner } from './ui/Banner.tsx';
@@ -53,7 +60,13 @@ type Route =
    * The scene finishing a place has just opened, read where it was earned.
    * `then` is the place Hudhud flies on to afterwards, when there is one.
    */
-  | { name: 'chapter'; chapter: PublishedChapter; then: RegionPlan | null }
+  | {
+      name: 'chapter';
+      chapter: PublishedChapter;
+      then: RegionPlan | null;
+      /** The journey this chapter ends, where it is a journey's last one. */
+      ends: number | null;
+    }
   | { name: 'lesson'; lessonId: string; words: LearnerWord[]; review: boolean }
   | {
       name: 'complete';
@@ -69,7 +82,8 @@ type Route =
       chapter: PublishedChapter | null;
     }
   /** Hudhud flying on to the next place, after the last lesson of one. */
-  | { name: 'flight'; to: RegionPlan };
+  | { name: 'flight'; to: RegionPlan }
+  | { name: 'journey-done'; journey: number };
 
 export function App() {
   return (
@@ -134,6 +148,7 @@ function Shell() {
     route.name === 'lesson' ||
     route.name === 'complete' ||
     route.name === 'flight' ||
+    route.name === 'journey-done' ||
     route.name === 'chapter';
 
   return (
@@ -239,9 +254,14 @@ function Shell() {
               // The last lesson of a place: the scene it opened is read here,
               // where it was earned, and then Hudhud flies on to the next
               // place rather than walking back onto the path.
+              // The last place of a journey ends it: its scene is the journey's
+              // own ending, and after it comes the arrival rather than a flight.
               const next = route.review ? null : leavesRegion(journey, route.lessonId);
+              const ends = route.review ? null : finishesJourney(journey, route.lessonId);
               if (route.chapter) {
-                setRoute({ name: 'chapter', chapter: route.chapter, then: next });
+                setRoute({ name: 'chapter', chapter: route.chapter, then: next, ends });
+              } else if (ends) {
+                setRoute({ name: 'journey-done', journey: ends });
               } else {
                 setRoute(next ? { name: 'flight', to: next } : { name: 'home' });
               }
@@ -257,8 +277,9 @@ function Shell() {
                 <button
                   type="button"
                   onClick={() => {
-                    const next = route.then;
-                    setRoute(next ? { name: 'flight', to: next } : { name: 'home' });
+                    const { then: next, ends } = route;
+                    if (ends) setRoute({ name: 'journey-done', journey: ends });
+                    else setRoute(next ? { name: 'flight', to: next } : { name: 'home' });
                   }}
                   data-testid="chapter-done"
                   className="foil mx-auto mt-10 block w-full max-w-xs rounded-2xl px-5 py-3.5 font-display text-base text-[color:var(--night-bg)]"
@@ -279,6 +300,16 @@ function Shell() {
           />
         )}
 
+        {route.name === 'journey-done' && (
+          <JourneyComplete
+            key="journey-done"
+            journey={route.journey}
+            places={journey.filter((place) => place.journey === route.journey)}
+            language={language}
+            onDone={() => setRoute({ name: 'home' })}
+          />
+        )}
+
         {/* Development only: the flight, without the lessons it takes to earn
             one. `import.meta.env.DEV` is a constant at build time, so none of
             this is in what a learner is sent. */}
@@ -287,6 +318,7 @@ function Shell() {
             key="dev-flight"
             journey={journey}
             onFly={(to) => setRoute({ name: 'flight', to })}
+            onArrive={(number) => setRoute({ name: 'journey-done', journey: number })}
           />
         )}
 

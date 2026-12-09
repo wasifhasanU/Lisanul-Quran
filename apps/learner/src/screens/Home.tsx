@@ -4,10 +4,12 @@ import { copy, digits } from '../copy.ts';
 import {
   allLessons,
   currentStep,
+  opensJourney,
   planJourney,
   type LessonPlan,
   type RegionPlan,
 } from '../domain/journey.ts';
+import { journeyByNumber, journeyName } from '@lisanul/shared/regions';
 import {
   daysBetween,
   daysLeftToRestore,
@@ -134,14 +136,18 @@ export function Home({ onStartLesson, onReview, onJar }: Props) {
               </div>
             )}
 
-            {journey.map((region) => (
-              <Region
-                key={region.key}
-                region={region}
-                language={language}
-                mood={mood}
-                onStartLesson={onStartLesson}
-              />
+            {journey.map((region, at) => (
+              <Fragment key={region.key}>
+                {opensJourney(journey, at) && (
+                  <JourneyLabel number={region.journey} language={language} />
+                )}
+                <Region
+                  region={region}
+                  language={language}
+                  mood={mood}
+                  onStartLesson={onStartLesson}
+                />
+              </Fragment>
             ))}
 
             {journey.length > 0 && <TrailEnd language={language} />}
@@ -618,6 +624,26 @@ function Walker({ mood }: { mood: WalkerMood }) {
     >
       <MascotFlap poses={['walk-1', 'walk-2']} every={300} bounce={2} size={56} eager />
     </motion.div>
+  );
+}
+
+/**
+ * Which journey this stretch of path belongs to.
+ *
+ * Said once, where the journey opens, and not again: the path is still one
+ * walk, and a label over every place would turn it back into a list of units.
+ */
+function JourneyLabel({ number, language }: { number: number; language: Language }) {
+  const journey = journeyByNumber(number);
+  if (!journey) return null;
+
+  return (
+    <p
+      className="eyebrow mb-5 text-center text-[11px] text-gold/70"
+      data-testid={`journey-${number}`}
+    >
+      {journeyName(journey, language)}
+    </p>
   );
 }
 

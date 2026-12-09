@@ -7,6 +7,8 @@
     "backup": "node src/cli.ts backup",
     "sources": "node src/cli.ts sources",
     "dataset": "node src/cli.ts dataset",
+    "freeze": "node src/cli.ts freeze",
+    "glosses": "node src/cli.ts glosses",
     "load": "node src/cli.ts load",
     "csv": "node src/cli.ts csv",
     "surahs": "node src/cli.ts surahs",

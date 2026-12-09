@@ -223,6 +223,7 @@ async function upsertRegions(db: SupabaseClient, dataset: Dataset): Promise<numb
 
   const rows = dataset.regions.map((region) => ({
     key: region.key,
+    journey: region.journey,
     number: region.number,
     name_en: region.name_en,
     name_bn: region.name_bn,

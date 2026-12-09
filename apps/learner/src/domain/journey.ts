@@ -37,6 +37,8 @@ export interface LessonPlan {
 
 export interface RegionPlan {
   key: string;
+  /** Which journey this place belongs to, from 1. */
+  journey: number;
   /** Where the place comes in the journey, from 1. */
   number: number;
   /** The place's name in the language being learned. */
@@ -128,6 +130,7 @@ export function planJourney(
 
     plans.push({
       key,
+      journey: place?.journey ?? 1,
       number: place?.number ?? plans.length + 1,
       name: place ? (language === 'bn' ? place.name_bn : place.name_en) : '',
       about: place ? (language === 'bn' ? place.about_bn : place.about_en) : '',
@@ -246,6 +249,29 @@ export function leavesRegion(plan: readonly RegionPlan[], lessonId: string): Reg
 }
 
 /**
+ * Whether this lesson is the end of a whole journey, and which one.
+ *
+ * A journey ends at its last place: the lesson that finishes it is the one
+ * after which there is either nothing, or somewhere belonging to the next
+ * journey. Journey 1 ends at Sheba, where Hudhud flew home with the news —
+ * so finishing it is an arrival, not a stop.
+ */
+export function finishesJourney(plan: readonly RegionPlan[], lessonId: string): number | null {
+  const index = plan.findIndex((region) => region.lessons.at(-1)?.lessonId === lessonId);
+  if (index < 0) return null;
+  const here = plan[index]!;
+  const next = plan[index + 1];
+  return next && next.journey === here.journey ? null : here.journey;
+}
+
+/** Where each journey first appears on the path, so it can be labelled once. */
+export function opensJourney(plan: readonly RegionPlan[], at: number): boolean {
+  const here = plan[at];
+  if (!here) return false;
+  return at === 0 || plan[at - 1]!.journey !== here.journey;
+}
+
+/**
  * The places, by key, from the database where it could be reached and from the
  * list built into the app where it could not.
  *
@@ -258,6 +284,7 @@ function regionIndex(regions: readonly JourneyRegion[]): Map<string, RegionLike>
   const index = new Map<string, RegionLike>();
   for (const region of REGIONS) {
     index.set(region.key, {
+      journey: region.journey,
       number: region.number,
       name_en: region.name_en,
       name_bn: region.name_bn,
@@ -266,11 +293,14 @@ function regionIndex(regions: readonly JourneyRegion[]): Map<string, RegionLike>
       theme: region.theme,
     });
   }
-  for (const region of regions) index.set(region.key, region);
+  // A database that has not had the journeys migration yet answers without a
+  // journey; everything already on the path is journey 1.
+  for (const region of regions) index.set(region.key, { ...region, journey: region.journey ?? 1 });
   return index;
 }
 
 interface RegionLike {
+  journey: number;
   number: number;
   name_en: string;
   name_bn: string;

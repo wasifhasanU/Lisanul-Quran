@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import type { FormMatch } from '@lisanul/shared/arabic';
 import { GROUP_SIZE, SUBJECTS, SUBJECTS_TO_FILL, type SubjectSource } from '@lisanul/shared/course';
-import { REGIONS, type AyahRange, type Region } from '@lisanul/shared/regions';
+import { JOURNEYS, REGIONS, type AyahRange, type Region } from '@lisanul/shared/regions';
 import {
   buckwalterToArabic,
   hasHarakat,
@@ -19,6 +19,7 @@ import {
   WORDS_PER_LESSON,
 } from './config.ts';
 import { chooseExample } from './example.ts';
+import { readFrozen, settledRegions } from './frozen.ts';
 import {
   anchorsFirst,
   anchorWords,
@@ -27,6 +28,7 @@ import {
   learningOrder,
   openingWords,
   placesPerWord,
+  type Fit,
 } from './journey.ts';
 import { skeleton, wordIdentity } from './forms.ts';
 import { countVocabulary, type Entry } from './frequency.ts';
@@ -38,6 +40,7 @@ import {
 } from './meanings.ts';
 import { loadAyahTranslations } from './parse/ayah.ts';
 import { loadAgreedMeanings } from './parse/corpus-dictionary.ts';
+import { loadExpertMeanings, sameWording } from './parse/expert-meanings.ts';
 import { loadCorpus } from './parse/corpus.ts';
 import { loadQulWordTranslations } from './parse/qul.ts';
 import { loadSurahNames, type SeedSurah } from './parse/surahs.ts';
@@ -173,6 +176,8 @@ export interface SeedRegion {
   about_bn: string;
   anchor_ayahs: AyahRange[];
   theme: Region['theme'];
+  /** Which journey this place belongs to, from 1. */
+  journey: number;
   /** Taught words in this region. */
   words: number;
   /** How many of them its anchor ayahs contain. */
@@ -235,6 +240,15 @@ export function buildDataset(): Dataset {
   let agreedApplied = 0;
   let agreedStale = 0;
 
+  // And above both of those: a meaning an expert has settled. It is still the
+  // source's own wording — the loader refuses anything the source no longer
+  // offers — but which of the source's wordings a card carries is a judgement,
+  // and a judgement is theirs to make, not a vote's.
+  const settled = loadExpertMeanings();
+  notes.push(`Expert decisions on meanings: ${settled.detail}`);
+  let settledApplied = 0;
+  let settledStale = 0;
+
   const all = countVocabulary(segments);
 
   /** Builds one word record from a corpus entry. */
@@ -272,10 +286,26 @@ export function buildDataset(): Dataset {
       if (chosenIsStillOffered) agreedApplied += 1;
       else agreedStale += 1;
     }
-    const meaningEn = chosenIsStillOffered ? chosen.meaning_en : enConsensus.meaning;
+    let meaningEn = chosenIsStillOffered ? chosen.meaning_en : enConsensus.meaning;
     const meaningEnVotes = chosenIsStillOffered
       ? (enConsensus.candidates.find((c) => c.meaning === chosen.meaning_en)?.votes ?? 0)
       : enConsensus.agreeing;
+
+    // An expert's decision, where the source still offers that wording.
+    const decided = settled.byWord.get(importKey);
+    const decidedEn = decided?.meaning_en
+      ? enConsensus.candidates.find((c) => sameWording(decided.meaning_en!, c.meaning))
+      : undefined;
+    const decidedBn = decided?.meaning_bn
+      ? bnConsensus.candidates.find((c) => sameWording(decided.meaning_bn!, c.meaning))
+      : undefined;
+    if (decided) {
+      if (decidedEn || decidedBn) settledApplied += 1;
+      else settledStale += 1;
+    }
+    let meaningBn = bnConsensus.meaning;
+    if (decidedEn) meaningEn = decided!.meaning_en;
+    if (decidedBn) meaningBn = decided!.meaning_bn;
 
     const partOfWordOnly = !entry.everWholeWord;
 
@@ -292,8 +322,18 @@ export function buildDataset(): Dataset {
           `(${meaningEnVotes}) was taken because the Quranic Arabic Corpus dictionary gives ` +
           `"${chosen.corpus_gloss}" (${chosen.corpus_source})`
         : describe(stamp('qulWbwEn'), enConsensus);
+      if (decidedEn) {
+        sources.meaning_en =
+          `${decided!.taken_from.meaning_en ?? stamp('qulWbwEn')} — settled by an expert on ` +
+          `${decided!.decided} over the vote's "${enConsensus.meaning}": ${decided!.because}`;
+      }
     }
-    if (bnConsensus.meaning) sources.meaning_bn = describe(stamp('qulWbwBn'), bnConsensus);
+    if (meaningBn) sources.meaning_bn = describe(stamp('qulWbwBn'), bnConsensus);
+    if (decidedBn) {
+      sources.meaning_bn =
+        `${decided!.taken_from.meaning_bn ?? stamp('qulWbwBn')} — settled by an expert on ` +
+        `${decided!.decided} over the vote's "${bnConsensus.meaning}": ${decided!.because}`;
+    }
     // A transliteration is only taken from the word as the card writes it. A
     // meaning borrowed from another form still tells a learner what the word
     // means; a pronunciation borrowed from another form is a different word
@@ -362,7 +402,7 @@ export function buildDataset(): Dataset {
       arabic,
       root,
       word_type: entry.wordType,
-      meaning_bn: bnConsensus.meaning,
+      meaning_bn: meaningBn,
       meaning_en: meaningEn,
       // No source transliterates into Bangla script, so translit_bn stays
       // empty and the app shows the English transliteration to everyone. The
@@ -453,6 +493,12 @@ export function buildDataset(): Dataset {
     .map((entry, index) => makeWord(entry, index, 'building-blocks'));
 
   notes.push(
+    `Expert-settled meanings applied: ${settledApplied}` +
+      (settledStale > 0
+        ? `; ${settledStale} ignored because the source no longer offers that wording`
+        : ''),
+  );
+  notes.push(
     `Corpus-agreed meanings applied: ${agreedApplied}` +
       (agreedStale > 0
         ? `; ${agreedStale} ignored because the source no longer offers that gloss`
@@ -497,6 +543,20 @@ export function buildDataset(): Dataset {
  * word sits in and in what order, and what it is about — and the subject is
  * always stored unconfirmed, for an expert to settle.
  */
+/** One place on the path, with the words it teaches. */
+interface Stretch {
+  region: Region;
+  /** Where it comes on the path, from 1. */
+  number: number;
+  words: SeedWord[];
+  openingKeys: Set<string>;
+  /**
+   * How this run matched the place to its words. Absent for a stretch read
+   * back from the frozen path, which is never matched again.
+   */
+  fit: Fit | null;
+}
+
 function composeJourney(
   pool: SeedWord[],
   anchors: ReadonlyMap<string, ReadonlySet<string>>,
@@ -625,31 +685,98 @@ function composeJourney(
   const order = learningOrder(rest, openers);
 
   // --- cut into regions ----------------------------------------------------
+  //
+  // Only the places no frozen file has settled are arranged here. Once a
+  // stretch of path is written down in data/journey-order.json it is read back
+  // as it stands, because a learner has walked it (see frozen.ts).
 
-  const sizes = blockSizes(order.length, REGIONS.length, WORDS_PER_LESSON);
-  const blocks: SeedWord[][] = [];
-  let cursor = 0;
-  for (const size of sizes) {
-    blocks.push(order.slice(cursor, cursor + size));
-    cursor += size;
+  const frozen = readFrozen();
+  const settled = settledRegions(frozen);
+  const openRegions = REGIONS.filter((region) => !settled.has(region.key));
+  const byKey = new Map(taught.map((word) => [word.import_key, word]));
+
+  const stretches: Stretch[] = [];
+
+  if (frozen) {
+    for (const place of frozen.regions) {
+      const region = REGIONS.find((r) => r.key === place.key);
+      if (!region) {
+        notes.push(`The frozen path names a place this build does not have: ${place.key}.`);
+        continue;
+      }
+      const mine = Object.entries(frozen.words)
+        .filter(([, where]) => where.region === place.key)
+        .sort(([, a], [, b]) => a.sort_order - b.sort_order)
+        .map(([key]) => byKey.get(key))
+        .filter((word): word is SeedWord => word !== undefined);
+      stretches.push({
+        region,
+        number: place.number,
+        words: mine,
+        openingKeys: new Set((opening.get(place.key) ?? []).map((w) => w.import_key)),
+        fit: null,
+      });
+    }
   }
 
-  // Cave Hira takes the first stretch: that is where the journey starts.
-  const hira = REGIONS[0]!.key;
-  const fits = fitRegions(blocks, anchors, REGIONS, new Map([[0, hira]]), taught);
+  // Whatever the frozen path does not name is free to be arranged — but only
+  // into places it has not settled. With no new place to go to, a newly
+  // published word waits off the path rather than displacing anyone.
+  const free = order.filter((word) => !frozen || !(word.import_key in frozen.words));
+
+  if (openRegions.length > 0) {
+    const sizes = blockSizes(free.length, openRegions.length, WORDS_PER_LESSON);
+    const blocks: SeedWord[][] = [];
+    let cursor = 0;
+    for (const size of sizes) {
+      blocks.push(free.slice(cursor, cursor + size));
+      cursor += size;
+    }
+
+    // A journey's first and last places are chosen, not computed: the path
+    // opens where the first word was read and closes where Hudhud flew home
+    // with the news. Everything between them is settled by the words.
+    //
+    // The pins are on the open stretch as a whole — its first block and its
+    // last — which is exactly right while one journey is being arranged at a
+    // time, and is the only way it is used.
+    const pinned = new Map<number, string>();
+    const startsHere = JOURNEYS.find((j) => openRegions.some((r) => r.key === j.opens));
+    const endsHere = JOURNEYS.find((j) => openRegions.some((r) => r.key === j.closes));
+    if (startsHere) pinned.set(0, startsHere.opens);
+    if (endsHere) pinned.set(blocks.length - 1, endsHere.closes);
+
+    const fits = fitRegions(blocks, anchors, openRegions, pinned, taught);
+    const from = stretches.length;
+    for (const fit of fits) {
+      const region = REGIONS.find((r) => r.key === fit.regionKey)!;
+      const anchored = anchors.get(region.key) ?? new Set<string>();
+      const lesson = opening.get(region.key) ?? [];
+      stretches.push({
+        region,
+        number: from + fit.block + 1,
+        words: [...lesson, ...anchorsFirst(blocks[fit.block]!, anchored)],
+        openingKeys: new Set(lesson.map((w) => w.import_key)),
+        fit,
+      });
+    }
+  } else if (free.length > 0) {
+    notes.push(
+      `${free.length} word(s) are published but not on the path: every place is settled, and ` +
+        'a settled place never takes a new word (see src/frozen.ts). They go on the path when ' +
+        'a new region or journey is added.',
+    );
+  }
 
   // --- write it onto the words ---------------------------------------------
 
   let position = 0;
   const regions: SeedRegion[] = [];
 
-  for (const fit of fits) {
-    const region = REGIONS.find((r) => r.key === fit.regionKey)!;
-    const number = fit.block + 1;
+  for (const stretch of stretches) {
+    const { region, number, words, openingKeys, fit } = stretch;
     const anchored = anchors.get(region.key) ?? new Set<string>();
     const lesson = opening.get(region.key) ?? [];
-    const words = [...lesson, ...anchorsFirst(blocks[fit.block]!, anchored)];
-    const openingKeys = new Set(lesson.map((w) => w.import_key));
 
     for (const word of words) {
       word.section = 'journey';
@@ -669,8 +796,16 @@ function composeJourney(
             ? `because the corpus puts this word in its anchor ayahs ` +
               `(${region.anchors.map(describeRange).join(', ')})`
             : `because its place in the learning order falls in that stretch of the path; ` +
-              `the place was chosen for the words around it`);
+              `the place was chosen for the words around it`) +
+        (fit
+          ? ''
+          : `; the path was settled on ${frozen!.frozen_at.slice(0, 10)} and does not move`);
     }
+
+    // For a settled stretch there is no fresh match to quote, so what it holds
+    // of its own anchor vocabulary is counted from the words themselves.
+    const here = words.filter((word) => anchored.has(word.import_key)).length;
+    const reach = [...anchored].filter((key) => byKey.has(key)).length;
 
     regions.push({
       key: region.key,
@@ -682,20 +817,25 @@ function composeJourney(
       anchor_ayahs: region.anchors,
       theme: region.theme,
       words: words.length,
-      anchor_matched: fit.matched + lesson.length,
-      anchor_available: fit.available,
+      journey: region.journey,
+      anchor_matched: fit ? fit.matched + lesson.length : here,
+      anchor_available: fit ? fit.available : reach,
       sources: {
         anchor_ayahs: `${stamp('tanzil')} — ${region.anchors.map(describeRange).join(', ')}`,
         opening_lesson:
           `${stamp('corpus')} — ${lesson.length} words the corpus puts in these ayahs and in ` +
           "few of the journey's other places, taught as this place's first lesson: " +
           lesson.map((w) => w.arabic).join(' '),
-        fit:
-          `${stamp('corpus')} — of the ${fit.available} words the course teaches that stand ` +
-          `in these ayahs, ${fit.matched + lesson.length} are taught here ` +
-          `(the rest of the stretch matched this place at ${Math.round(fit.share * 100)}% of ` +
-          'its weighted anchor vocabulary); past the opening lesson the words were not moved ' +
-          'to suit the place',
+        fit: fit
+          ? `${stamp('corpus')} — of the ${fit.available} words the course teaches that stand ` +
+            `in these ayahs, ${fit.matched + lesson.length} are taught here ` +
+            `(the rest of the stretch matched this place at ${Math.round(fit.share * 100)}% of ` +
+            'its weighted anchor vocabulary); past the opening lesson the words were not moved ' +
+            'to suit the place'
+          : `${stamp('corpus')} — settled on ${frozen!.frozen_at.slice(0, 10)} and authored ` +
+            `since: ${here} of the ${reach} words the course teaches that stand in these ayahs ` +
+            'are taught here. Nothing on this stretch moves again, because learners have ' +
+            'walked it (see src/frozen.ts).',
       },
     });
   }
