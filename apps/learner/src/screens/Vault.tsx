@@ -4,6 +4,7 @@ import { giftName, newestFirst, passport, type Gift } from '../domain/gifts.ts';
 import { placesInOrder } from '../domain/journey.ts';
 import { useApp } from '../store/app.tsx';
 import { CertificateView } from './CertificateView.tsx';
+import { GiveView } from './GiveView.tsx';
 import { GiftFace, ShareGift } from '../ui/GiftView.tsx';
 import { Khatam } from '../ui/Khatam.tsx';
 import { Screen } from '../ui/Screen.tsx';
@@ -43,6 +44,13 @@ export function Vault({ onBack }: { onBack: () => void }) {
   // sending. See `screens/CertificateView.tsx`.
   if (open && open.kind === 'certificate') {
     return <CertificateView gift={open} onBack={() => setOpen(null)} />;
+  }
+
+  // A gift to give is the one thing here that is not the learner's to keep,
+  // so it opens on the screen for handing it over rather than the one for
+  // looking at it. See `screens/GiveView.tsx`.
+  if (open && open.kind === 'to-give') {
+    return <GiveView gift={open} words={taughtBy(open)} onBack={() => setOpen(null)} />;
   }
 
   if (open) {
@@ -143,6 +151,7 @@ export function Vault({ onBack }: { onBack: () => void }) {
                   <GiftFace gift={gift} words={taughtBy(gift)} language={language} />
                   <span className="mt-2 block text-[11px] text-muted">
                     {giftName(gift.kind, language)}
+                    {gift.givenAt ? (bn ? ' · দেওয়া হয়েছে' : ' · given') : ''}
                   </span>
                   {!gift.seen && (
                     <span

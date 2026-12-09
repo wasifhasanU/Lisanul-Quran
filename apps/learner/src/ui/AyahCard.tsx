@@ -24,6 +24,7 @@ export function AyahCard({
   words,
   language,
   mark = true,
+  dedication,
   className = '',
 }: {
   ayah: GiftAyah;
@@ -32,6 +33,11 @@ export function AyahCard({
   language: Language;
   /** The small Lisanul Quran mark at the foot of the card. */
   mark?: boolean;
+  /**
+   * Who the card is for, on a card being given away (spec 3.3). Written above
+   * the ayah, the way a name is written inside the cover of a book.
+   */
+  dedication?: string;
   className?: string;
 }) {
   const { surahs } = useApp();
@@ -71,8 +77,19 @@ export function AyahCard({
         className="relative flex h-full flex-col items-center justify-between"
         style={{ padding: '8cqw 7cqw' }}
       >
-        <div style={{ width: '7cqw', aspectRatio: '1' }}>
-          <Khatam size="100%" stroke="var(--gold)" strokeWidth={5} fill="none" />
+        <div className="flex flex-col items-center" style={{ gap: '2.5cqw' }}>
+          <div style={{ width: '7cqw', aspectRatio: '1' }}>
+            <Khatam size="100%" stroke="var(--gold)" strokeWidth={5} fill="none" />
+          </div>
+          {dedication && (
+            <p
+              data-testid="card-dedication"
+              className="font-display text-center text-[color:var(--gold)]"
+              style={{ fontSize: '4.6cqw' }}
+            >
+              {dedication}
+            </p>
+          )}
         </div>
 
         <p

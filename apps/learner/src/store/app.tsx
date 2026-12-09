@@ -43,6 +43,7 @@ import {
   getSettings,
   getStats,
   keepGifts,
+  markGiftGiven,
   markGiftSeen,
   markHeroSeen,
   meetHero,
@@ -118,6 +119,8 @@ interface AppState {
   /** Hands over whatever a finished lesson has earned, once. */
   awardGifts: (finished: Finished) => Promise<Gift[]>;
   markGiftSeen: (id: string) => Promise<void>;
+  /** Records that a gift meant for somebody else has been given. */
+  markGiftGiven: (id: string) => Promise<void>;
   /** Spends a feather to bring back the streak that is waiting. */
   restoreStreak: () => Promise<void>;
   xpToday: number;
@@ -395,6 +398,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setGifts(await getGifts());
   }, []);
 
+  const giveGift = useCallback(async (id: string) => {
+    await markGiftGiven(id, new Date());
+    setGifts(await getGifts());
+  }, []);
+
   /** Spends a feather on the streak that is waiting, if one still is. */
   const restore = useCallback(async () => {
     const current = statsRef.current;
@@ -440,6 +448,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       gifts,
       awardGifts,
       markGiftSeen: seeGift,
+      markGiftGiven: giveGift,
       restoreStreak: restore,
       stories,
       chapters,
@@ -473,6 +482,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       gifts,
       awardGifts,
       seeGift,
+      giveGift,
       restore,
       stories,
       chapters,

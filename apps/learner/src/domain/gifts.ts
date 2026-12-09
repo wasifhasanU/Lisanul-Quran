@@ -17,7 +17,8 @@ import type { LearnerWord, Language } from '../data/types.ts';
  * rule 1).
  */
 
-export type GiftKind = 'ayah-card' | 'souvenir' | 'wallpaper' | 'feather' | 'certificate' | 'name';
+export type GiftKind =
+  'ayah-card' | 'souvenir' | 'wallpaper' | 'feather' | 'certificate' | 'name' | 'to-give';
 
 export interface Gift {
   /** Stable: the same lesson or place always makes the same gift id. */
@@ -64,6 +65,14 @@ export interface Finished {
 export const LESSONS_PER_AYAH_CARD = 5;
 /** A wallpaper less often than that. */
 export const LESSONS_PER_WALLPAPER = 25;
+/**
+ * How often a place leaves the learner something to give away (spec 3.3).
+ *
+ * Every third place, starting at the second — five times across a journey of
+ * fourteen. Rare, because the point of it is that somebody is thought of by
+ * name; and the first comes early enough to be met rather than waited for.
+ */
+export const PLACES_PER_GIVEAWAY = 3;
 
 /**
  * What this lesson has earned.
@@ -148,6 +157,27 @@ export function giftsFor(finished: Finished, now: Date): Gift[] {
         bn: 'যাত্রার অর্ধেক পথ। আপনার নাম, লেখা হলো।',
       },
     });
+  }
+
+  // Something to give away. It is nobody's to keep: a card with an ayah on
+  // it, for the learner to put somebody's name on and send. Nothing is
+  // unlocked by giving it and nothing is lost by never giving it (spec 2.6).
+  if (finished.leftTheRegion && finished.regionNumber % PLACES_PER_GIVEAWAY === 2) {
+    const ayah = ayahFor(finished.words);
+    if (ayah) {
+      gifts.push({
+        id: `to-give-${finished.region ?? finished.lessonId}`,
+        kind: 'to-give',
+        earnedAt: at,
+        region: finished.region,
+        wordIds,
+        ayah,
+        because: {
+          en: 'Something to give away, to somebody you would like to have it.',
+          bn: 'কাউকে দেওয়ার মতো কিছু — যাকে আপনি দিতে চান।',
+        },
+      });
+    }
   }
 
   if (finished.lessonNumber % LESSONS_PER_AYAH_CARD === 0) {
@@ -264,6 +294,7 @@ export function giftName(kind: GiftKind, language: Language): string {
     feather: { en: 'Hudhud feather', bn: 'হুদহুদের পালক' },
     certificate: { en: 'Certificate', bn: 'সনদ' },
     name: { en: 'Your name in calligraphy', bn: 'ক্যালিগ্রাফিতে আপনার নাম' },
+    'to-give': { en: 'A gift to give', bn: 'দেওয়ার মতো উপহার' },
   };
   return language === 'bn' ? names[kind].bn : names[kind].en;
 }

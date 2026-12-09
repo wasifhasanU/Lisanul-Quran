@@ -4,6 +4,7 @@ import {
   giftsFor,
   LESSONS_PER_AYAH_CARD,
   LESSONS_PER_WALLPAPER,
+  PLACES_PER_GIVEAWAY,
   litTokens,
   newestFirst,
   passport,
@@ -237,5 +238,49 @@ describe('the vault', () => {
     );
     const order = newestFirst([...early, ...later]).map((gift) => gift.region);
     expect(order[0]).toBe('thawr');
+  });
+});
+
+describe('something to give away', () => {
+  const withAyah = (patch: Partial<Finished>) =>
+    finished({
+      leftTheRegion: true,
+      words: [word('w', 'ٱللَّهِ', [example(1, 1, BISMILLAH, 2)])],
+      ...patch,
+    });
+
+  const kinds = (one: Finished) => giftsFor(one, now).map((gift) => gift.kind);
+
+  it('comes with the second place, and then every third', () => {
+    expect(kinds(withAyah({ regionNumber: 2 }))).toContain('to-give');
+    expect(kinds(withAyah({ regionNumber: 5 }))).toContain('to-give');
+    expect(kinds(withAyah({ regionNumber: 8 }))).toContain('to-give');
+    expect(PLACES_PER_GIVEAWAY).toBe(3);
+  });
+
+  it('does not come with the places in between', () => {
+    expect(kinds(withAyah({ regionNumber: 3 }))).not.toContain('to-give');
+    expect(kinds(withAyah({ regionNumber: 4 }))).not.toContain('to-give');
+  });
+
+  it('comes only on walking out of a place, never mid-way through one', () => {
+    expect(kinds(withAyah({ regionNumber: 2, leftTheRegion: false }))).not.toContain('to-give');
+  });
+
+  it('is not given at all where no word of the lesson carries an ayah', () => {
+    // There would be nothing on the card, and an empty card is worse than
+    // none: no ayah is ever written to fill one (CLAUDE.md rule 1).
+    expect(kinds(finished({ leftTheRegion: true, regionNumber: 2, words: [] }))).not.toContain(
+      'to-give',
+    );
+  });
+
+  it('carries the ayah and the words that were just learned', () => {
+    const one = giftsFor(withAyah({ regionNumber: 2 }), now).find(
+      (gift) => gift.kind === 'to-give',
+    )!;
+    expect(one.ayah?.text).toBe(BISMILLAH);
+    expect(one.wordIds).toEqual(['w']);
+    expect(one.id).toBe('to-give-hira');
   });
 });

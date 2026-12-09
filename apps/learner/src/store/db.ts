@@ -91,6 +91,12 @@ export interface CachedSurah {
 export interface StoredGift extends Gift {
   /** Looked at least once, so the vault can mark what is new. */
   seen: boolean;
+  /**
+   * When a gift meant for somebody else was given, where it has been
+   * (spec 3.3). Absent on every other kind, and on gifts kept before giving
+   * existed. Who it went to is deliberately not here — see `domain/giving.ts`.
+   */
+  givenAt?: string | null;
 }
 
 export interface CachedRegion {
@@ -313,6 +319,16 @@ export async function getGifts(): Promise<StoredGift[]> {
 
 export async function markGiftSeen(id: string): Promise<void> {
   await db.gifts.update(id, { seen: true });
+}
+
+/**
+ * Records that a gift to give has been given.
+ *
+ * The date only. The card carries a name because the learner wrote one on it;
+ * the device keeps no note of whose it was.
+ */
+export async function markGiftGiven(id: string, when: Date): Promise<void> {
+  await db.gifts.update(id, { givenAt: when.toISOString() });
 }
 
 // ---------------------------------------------------------------------------
