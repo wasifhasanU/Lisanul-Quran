@@ -134,7 +134,7 @@ export function Settings({ onCredits }: Props) {
  * left behind that could be sent to.
  */
 function Details() {
-  const { settings, updateSettings } = useApp();
+  const { settings, updateSettings, circle, exitCircle } = useApp();
   const language = settings.language;
   const t = (bn: string, en: string) => (language === 'bn' ? bn : en);
   const details = settings.details;
@@ -162,8 +162,30 @@ function Details() {
 
   const setAge = (age: LearnerAge) => {
     // Becoming a child's account drops any consent given for an adult's
-    // address, because it was not a parent's to give.
-    save(age === 'child' ? { ...details, age, consentAt: null } : { ...details, age });
+    // address, because it was not a parent's to give — and a circle joined
+    // under that consent goes with it (spec 2.4, 3.3).
+    if (age === 'child') {
+      if (circle) void exitCircle();
+      save({ ...details, age, consentAt: null });
+      return;
+    }
+    save({ ...details, age });
+  };
+
+  /**
+   * Taking the agreement back takes everything it allowed.
+   *
+   * The address goes, and so does the family circle: the circle holds the
+   * child's first name, and a parent who has withdrawn their agreement has
+   * withdrawn it from that too.
+   */
+  const setConsent = (agreed: boolean) => {
+    if (agreed) {
+      save(giveConsent(details, new Date()));
+      return;
+    }
+    if (circle) void exitCircle();
+    save(withdrawConsent(details));
   };
 
   const badAddress = email.trim() !== '' && !looksLikeEmail(email);
@@ -234,11 +256,9 @@ function Details() {
           <Toggle
             label={t('অভিভাবক সম্মতি দিয়েছেন', 'A parent agrees to this')}
             checked={details.consentAt !== null}
-            onChange={(agreed) =>
-              // Withdrawing takes the address with it; the box above empties
-              // itself, because it follows what is stored.
-              save(agreed ? giveConsent(details, new Date()) : withdrawConsent(details))
-            }
+            // Withdrawing takes the address with it, and the circle too; the
+            // box above empties itself, because it follows what is stored.
+            onChange={setConsent}
           />
         )}
       </div>
@@ -246,8 +266,8 @@ function Details() {
       <p className="mt-2 px-1 text-[11px] leading-relaxed text-muted">
         {child
           ? t(
-              'শিশুর অ্যাকাউন্টে কিছু পাঠানোর আগে অভিভাবকের সম্মতি দরকার, আর কার্ডে কেবল প্রথম নামটি যায়। সম্মতি তুলে নিলে ঠিকানাটিও মুছে যায়।',
-              'Nothing is sent for a child until a parent agrees, and a card carries the first name only. Taking the agreement back removes the address too.',
+              'শিশুর অ্যাকাউন্টে কিছু পাঠানোর আগে অভিভাবকের সম্মতি দরকার, আর কার্ডে কেবল প্রথম নামটি যায়। সম্মতি তুলে নিলে ঠিকানা মুছে যায় এবং বৃত্ত থেকেও বেরিয়ে আসা হয়।',
+              'Nothing is sent for a child until a parent agrees, and a card carries the first name only. Taking the agreement back removes the address, and leaves any family circle.',
             )
           : t(
               'এগুলো এই ডিভাইসেই থাকে। আপনি নিজে কোনো উপহার পাঠাতে বললেই কেবল ঠিকানাটি ব্যবহার করা হয়।',

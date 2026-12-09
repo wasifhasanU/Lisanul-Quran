@@ -21,6 +21,7 @@ import { LessonComplete } from './screens/LessonComplete.tsx';
 import { copy } from './copy.ts';
 import { Onboarding } from './screens/Onboarding.tsx';
 import { Profile } from './screens/Profile.tsx';
+import { Circle } from './screens/Circle.tsx';
 import { Roots } from './screens/Roots.tsx';
 import { Surahs } from './screens/Surahs.tsx';
 import { Settings } from './screens/Settings.tsx';
@@ -45,6 +46,7 @@ type Route =
   | { name: 'heroes' }
   | { name: 'storyline' }
   | { name: 'roots' }
+  | { name: 'circle' }
   | { name: 'surahs' }
   /**
    * The scene finishing a place has just opened, read where it was earned.
@@ -287,6 +289,7 @@ function Shell() {
             onStoryline={() => setRoute({ name: 'storyline' })}
             onRoots={() => setRoute({ name: 'roots' })}
             onSurahs={() => setRoute({ name: 'surahs' })}
+            onCircle={() => setRoute({ name: 'circle' })}
           />
         )}
         {route.name === 'vault' && (
@@ -301,6 +304,9 @@ function Shell() {
         )}
         {route.name === 'storyline' && (
           <Storyline key="storyline" onBack={() => setRoute({ name: 'profile' })} />
+        )}
+        {route.name === 'circle' && (
+          <Circle key="circle" onBack={() => setRoute({ name: 'profile' })} />
         )}
         {route.name === 'roots' && (
           <Roots key="roots" onBack={() => setRoute({ name: 'profile' })} />

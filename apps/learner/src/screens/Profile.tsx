@@ -17,6 +17,7 @@ export function Profile({
   onStoryline,
   onRoots,
   onSurahs,
+  onCircle,
 }: {
   onVault: () => void;
   onStories: () => void;
@@ -25,6 +26,7 @@ export function Profile({
   onStoryline: () => void;
   onRoots: () => void;
   onSurahs: () => void;
+  onCircle: () => void;
 }) {
   const {
     words,
@@ -37,6 +39,8 @@ export function Profile({
     chapters,
     metHeroes,
     savedCards,
+    circle,
+    circleState,
   } = useApp();
   const language = settings.language;
   const now = new Date();
@@ -187,6 +191,27 @@ export function Profile({
         </button>
         <button
           type="button"
+          onClick={onCircle}
+          data-testid="open-circle"
+          className="card flex w-full items-center gap-4 px-5 py-4 text-start"
+        >
+          <Mark name="circle" />
+          <Label
+            title={language === 'bn' ? 'পরিবারের বৃত্ত' : 'Family circle'}
+            note={
+              circle && circleState
+                ? language === 'bn'
+                  ? `${digits(circleState.members.length, language)} জন একসাথে`
+                  : `${digits(circleState.members.length, language)} ${circleState.members.length === 1 ? 'person' : 'people'} together`
+                : language === 'bn'
+                  ? 'একসাথে একটি ধারা রাখুন'
+                  : 'Keep a streak together'
+            }
+          />
+        </button>
+
+        <button
+          type="button"
           onClick={onRoots}
           data-testid="open-roots"
           className="card flex w-full items-center gap-4 px-5 py-4 text-start"
@@ -278,7 +303,7 @@ function Label({ title, note }: { title: string; note: string }) {
  * Drawn here in the same thin line as the tab bar's, so the app owes nothing
  * to an icon set and the four rows read as one set of things.
  */
-function Mark({ name }: { name: 'storyline' | 'stories' | 'jar' | 'heroes' | 'roots' }) {
+function Mark({ name }: { name: 'storyline' | 'stories' | 'jar' | 'heroes' | 'roots' | 'circle' }) {
   const paths: Record<typeof name, string> = {
     // A path with a bird above it: the journey itself.
     storyline:
@@ -289,6 +314,9 @@ function Mark({ name }: { name: 'storyline' | 'stories' | 'jar' | 'heroes' | 'ro
     heroes: 'M12 4.5l1.9 4.4 4.6.4-3.5 3 1 4.6L12 14.5l-3.9 2.4 1-4.6-3.5-3 4.6-.4L12 4.5Z',
     // Three letters and what grows out of them: a stem with two branches.
     roots: 'M12 20V7m0 6-3.6-3.2M12 13l3.6-3.2M12 7 9 4.6M12 7l3-2.4',
+    // Three standing together, inside one round.
+    circle:
+      'M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM8.6 11a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm6.8 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM12 16.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z',
   };
 
   return (

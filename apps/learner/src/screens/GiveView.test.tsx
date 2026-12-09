@@ -48,7 +48,7 @@ vi.mock('../data/content.ts', () => ({
 const shared = vi.fn();
 let outcome: 'shared' | 'cancelled' | 'unavailable' = 'shared';
 vi.mock('../share/share.ts', () => ({
-  shareCard: async (image: Blob | null, text: string, filename: string) => {
+  shareCard: async (_image: Blob | null, text: string, filename: string) => {
     shared({ text, filename });
     return outcome;
   },

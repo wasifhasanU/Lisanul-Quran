@@ -9,6 +9,7 @@ import type {
   Surah,
 } from '@lisanul/shared';
 import type { LearnerWord } from '../data/types.ts';
+import type { CircleMembership, CircleState } from '../domain/circle.ts';
 import type { Gift } from '../domain/gifts.ts';
 import { NO_DETAILS, type LearnerDetails } from '../domain/learner.ts';
 import { newSrsState, type SrsState } from '../domain/srs.ts';
@@ -135,6 +136,31 @@ export interface Meta {
 }
 
 /**
+ * The family circle, as this device knows it (spec 2.4).
+ *
+ * Three rows at most, and every one of them can be thrown away without losing
+ * a thing that matters: the membership is how this device proves it is itself,
+ * the state is the last thing the circle said, and the queue is the days that
+ * have not reached it yet — because a circle has to survive a flight too
+ * (CLAUDE.md rule 5).
+ */
+export interface StoredCircle extends CircleMembership {
+  id: 'circle';
+}
+
+export interface StoredCircleState {
+  id: 'circle';
+  state: CircleState;
+  syncedAt: string;
+}
+
+/** A day studied that has not reached the circle yet. */
+export interface PendingDay {
+  day: string;
+  lessons: number;
+}
+
+/**
  * The content library, kept on the device.
  *
  * Stories, the words on the jar, the cards behind them and the heroes: all of
@@ -185,6 +211,9 @@ const db = new Dexie('lisanul-quran') as Dexie & {
   savedCards: EntityTable<SavedCard, 'id'>;
   audio: EntityTable<CachedAudio, 'key'>;
   meta: EntityTable<Meta, 'id'>;
+  circle: EntityTable<StoredCircle, 'id'>;
+  circleState: EntityTable<StoredCircleState, 'id'>;
+  circleQueue: EntityTable<PendingDay, 'day'>;
 };
 
 db.version(1).stores({
@@ -236,6 +265,15 @@ db.version(7).stores({
 // chapter earned on the train is a chapter that opens on the train.
 db.version(8).stores({
   chapters: 'id',
+});
+
+// A family circle arrived last of all, and is the only thing here that has an
+// outside: three small tables, added like the rest without disturbing anything
+// already on the device.
+db.version(9).stores({
+  circle: 'id',
+  circleState: 'id',
+  circleQueue: 'day',
 });
 
 export { db };
@@ -327,6 +365,55 @@ export async function markGiftSeen(id: string): Promise<void> {
  * The date only. The card carries a name because the learner wrote one on it;
  * the device keeps no note of whose it was.
  */
+/**
+ * The circle, on the device.
+ *
+ * Nothing here is a secret of anybody else's: the membership proves this
+ * device is this member, and the state is what the circle itself said when it
+ * was last reachable.
+ */
+export async function getCircle(): Promise<CircleMembership | null> {
+  const row = await db.circle.get('circle');
+  if (!row) return null;
+  const { id: _row, ...membership } = row;
+  return membership;
+}
+
+export async function saveCircle(membership: CircleMembership): Promise<void> {
+  await db.circle.put({ ...membership, id: 'circle' });
+}
+
+export async function forgetCircle(): Promise<void> {
+  await Promise.all([db.circle.clear(), db.circleState.clear(), db.circleQueue.clear()]);
+}
+
+export async function getCircleState(): Promise<StoredCircleState | null> {
+  return (await db.circleState.get('circle')) ?? null;
+}
+
+export async function cacheCircleState(state: CircleState): Promise<void> {
+  await db.circleState.put({ id: 'circle', state, syncedAt: new Date().toISOString() });
+}
+
+/**
+ * Remembers a day studied until the circle has heard about it.
+ *
+ * Added to, never replaced: two lessons on a plane are two lessons when the
+ * plane lands.
+ */
+export async function queueCircleDay(day: string, lessons: number): Promise<void> {
+  const waiting = await db.circleQueue.get(day);
+  await db.circleQueue.put({ day, lessons: (waiting?.lessons ?? 0) + lessons });
+}
+
+export async function queuedCircleDays(): Promise<PendingDay[]> {
+  return db.circleQueue.toArray();
+}
+
+export async function clearQueuedDay(day: string): Promise<void> {
+  await db.circleQueue.delete(day);
+}
+
 export async function markGiftGiven(id: string, when: Date): Promise<void> {
   await db.gifts.update(id, { givenAt: when.toISOString() });
 }
@@ -502,5 +589,8 @@ export async function clearAll(): Promise<void> {
     db.savedCards.clear(),
     db.chapters.clear(),
     db.meta.clear(),
+    db.circle.clear(),
+    db.circleState.clear(),
+    db.circleQueue.clear(),
   ]);
 }

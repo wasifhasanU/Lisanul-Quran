@@ -27,6 +27,15 @@ import {
 import { FIXTURE_WORDS, fixturesEnabled } from '../data/fixtures.ts';
 import { loadPublishedWords, loadRegions, loadSurahs } from '../data/words.ts';
 import { giftsFor, type Finished, type Gift } from '../domain/gifts.ts';
+import type { CircleMembership, CircleState } from '../domain/circle.ts';
+import {
+  createCircle,
+  fetchCircleState,
+  joinCircle,
+  leaveCircle,
+  pushCircleDay,
+  type CircleFailure,
+} from '../data/circle.ts';
 import { cameBack, heroForMoment, perfectRunAfter, type Moment } from '../domain/heroes.ts';
 import type { LearnerWord } from '../data/types.ts';
 import { review, type Grade } from '../domain/srs.ts';
@@ -43,8 +52,16 @@ import {
   getSettings,
   getStats,
   keepGifts,
+  cacheCircleState,
+  clearQueuedDay,
+  forgetCircle,
+  getCircle,
+  getCircleState,
   markGiftGiven,
   markGiftSeen,
+  queueCircleDay,
+  queuedCircleDays,
+  saveCircle,
   markHeroSeen,
   meetHero,
   newProgress,
@@ -125,6 +142,20 @@ interface AppState {
   restoreStreak: () => Promise<void>;
   xpToday: number;
   resetEverything: () => Promise<void>;
+
+  /**
+   * The family circle this device is in, if any (spec 2.4). `circleState` is
+   * the last thing the circle itself said, which is what is shown when there
+   * is no network.
+   */
+  circle: CircleMembership | null;
+  circleState: CircleState | null;
+  circleSyncedAt: string | null;
+  startCircle: (name: string) => Promise<'ok' | CircleFailure>;
+  enterCircle: (code: string, name: string) => Promise<'ok' | CircleFailure>;
+  refreshCircle: () => Promise<void>;
+  /** Leaves, and says whether the circle actually heard. */
+  exitCircle: () => Promise<boolean>;
 }
 
 const AppContext = createContext<AppState | null>(null);
@@ -148,6 +179,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [heroes, setHeroes] = useState<Hero[]>([]);
   const [metHeroes, setMetHeroes] = useState<MetHero[]>([]);
   const [savedCards, setSavedCards] = useState<SavedCard[]>([]);
+  const [circle, setCircle] = useState<CircleMembership | null>(null);
+  const [circleState, setCircleState] = useState<CircleState | null>(null);
+  const [circleSyncedAt, setCircleSyncedAt] = useState<string | null>(null);
+
+  /**
+   * The membership outside React's state, because finishing a lesson reads it
+   * and finishing a lesson must not depend on a render having happened.
+   */
+  const circleRef = useRef<CircleMembership | null>(null);
 
   /**
    * The stats as they stand, outside React's state.
@@ -177,6 +217,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setMetHeroes(met);
   }, []);
 
+  /**
+   * Catches the circle up: the days that have not reached it, then what it
+   * looks like now.
+   *
+   * Nothing here is allowed to fail loudly. A day that cannot be sent stays in
+   * the queue for next time, and a circle that cannot be reached leaves the
+   * last known state on screen (CLAUDE.md rule 5). The one answer that is not
+   * a network problem is the database saying this device is no longer a
+   * member — somebody left, or the circle emptied — and then the membership is
+   * dropped rather than kept as a key to nothing.
+   */
+  const syncCircle = useCallback(async (membership: CircleMembership) => {
+    for (const waiting of await queuedCircleDays()) {
+      const sent = await pushCircleDay(membership, waiting.day, waiting.lessons);
+      if (!sent) break;
+      await clearQueuedDay(waiting.day);
+    }
+
+    const state = await fetchCircleState(membership);
+    if (state === 'unavailable') return;
+
+    if (state === 'no-circle') {
+      await forgetCircle();
+      circleRef.current = null;
+      setCircle(null);
+      setCircleState(null);
+      setCircleSyncedAt(null);
+      return;
+    }
+
+    await cacheCircleState(state);
+    setCircleState(state);
+    setCircleSyncedAt(new Date().toISOString());
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -200,6 +275,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       metRef.current = met;
       setMetHeroes(met);
       setSavedCards(keptCards);
+
+      // The circle, from the device first so the screen has something to show
+      // at once, and from the circle itself afterwards if it can be reached.
+      const [joined, lastKnown] = await Promise.all([getCircle(), getCircleState()]);
+      if (cancelled) return;
+      circleRef.current = joined;
+      setCircle(joined);
+      if (lastKnown) {
+        setCircleState(lastKnown.state);
+        setCircleSyncedAt(lastKnown.syncedAt);
+      }
+      if (joined) void syncCircle(joined);
 
       const result = await loadPublishedWords();
       if (cancelled) return;
@@ -249,7 +336,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [syncCircle]);
 
   useEffect(() => {
     applyTheme(settings.theme, settings.textSize);
@@ -317,9 +404,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
           : [...current.lessonsCompleted, lessonId],
       });
 
+      // The circle hears that today was studied, and nothing else about the
+      // lesson: not the words, not the score, not the XP. Written to the
+      // device first, so a lesson done with no signal still counts once there
+      // is one.
+      const joined = circleRef.current;
+      if (joined) {
+        await queueCircleDay(today, 1);
+        void syncCircle(joined);
+      }
+
       return earned;
     },
-    [applyStats],
+    [applyStats, syncCircle],
   );
 
   /**
@@ -403,6 +500,62 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setGifts(await getGifts());
   }, []);
 
+  /** Remembers a membership and asks the circle what it looks like. */
+  const holdCircle = useCallback(
+    async (membership: CircleMembership) => {
+      await saveCircle(membership);
+      circleRef.current = membership;
+      setCircle(membership);
+      await syncCircle(membership);
+    },
+    [syncCircle],
+  );
+
+  const startCircle = useCallback(
+    async (name: string): Promise<'ok' | CircleFailure> => {
+      const made = await createCircle(name);
+      if (made === 'unavailable' || made === 'no-circle') return made;
+      await holdCircle(made);
+      return 'ok';
+    },
+    [holdCircle],
+  );
+
+  const enterCircle = useCallback(
+    async (code: string, name: string): Promise<'ok' | CircleFailure> => {
+      const joined = await joinCircle(code, name);
+      if (joined === 'unavailable' || joined === 'no-circle') return joined;
+      await holdCircle(joined);
+      return 'ok';
+    },
+    [holdCircle],
+  );
+
+  const refreshCircle = useCallback(async () => {
+    const joined = circleRef.current;
+    if (joined) await syncCircle(joined);
+  }, [syncCircle]);
+
+  /**
+   * Leaves the circle, and says whether it heard.
+   *
+   * The device forgets either way — a learner who has left has left — but the
+   * answer is told plainly, because a parent withdrawing their agreement
+   * deserves to know whether the child's name has actually gone or whether it
+   * will have to be done again with a signal.
+   */
+  const exitCircle = useCallback(async (): Promise<boolean> => {
+    const joined = circleRef.current;
+    if (!joined) return true;
+    const heard = await leaveCircle(joined);
+    await forgetCircle();
+    circleRef.current = null;
+    setCircle(null);
+    setCircleState(null);
+    setCircleSyncedAt(null);
+    return heard;
+  }, []);
+
   /** Spends a feather on the streak that is waiting, if one still is. */
   const restore = useCallback(async () => {
     const current = statsRef.current;
@@ -412,8 +565,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [applyStats]);
 
   const resetEverything = useCallback(async () => {
+    // Erasing everything on the device means leaving the circle as well: a
+    // learner who wipes the app should not be left standing in one.
+    const joined = circleRef.current;
+    if (joined) await leaveCircle(joined);
+
     const { clearAll } = await import('./db.ts');
     await clearAll();
+    circleRef.current = null;
+    setCircle(null);
+    setCircleState(null);
+    setCircleSyncedAt(null);
     setSettings(DEFAULT_SETTINGS);
     statsRef.current = defaultStats();
     setStats(defaultStats());
@@ -463,6 +625,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       markMoment,
       xpToday,
       resetEverything,
+      circle,
+      circleState,
+      circleSyncedAt,
+      startCircle,
+      enterCircle,
+      refreshCircle,
+      exitCircle,
     }),
     [
       ready,
@@ -497,6 +666,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       markMoment,
       xpToday,
       resetEverything,
+      circle,
+      circleState,
+      circleSyncedAt,
+      startCircle,
+      enterCircle,
+      refreshCircle,
+      exitCircle,
     ],
   );
 
