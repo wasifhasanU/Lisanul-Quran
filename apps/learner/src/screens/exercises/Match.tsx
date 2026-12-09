@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import type { MatchStep } from '../../domain/lesson.ts';
 import type { Language } from '../../data/types.ts';
 import { createRng, seedFrom, shuffle } from '../../domain/shuffle.ts';
+import { CornerStar, Prompt } from './parts.tsx';
+import { borderFor, type OptionState } from './states.ts';
 
 interface Props {
   step: MatchStep;
@@ -11,7 +13,14 @@ interface Props {
   onComplete: (mistakes: number) => void;
 }
 
-/** Tap an Arabic word, then its meaning. Matched pairs fade out. */
+/**
+ * Tap an Arabic word, then its meaning.
+ *
+ * In the same vocabulary as the rest of a lesson (`parts.tsx`): a gold edge on
+ * the word waiting for its pair, an emerald edge and a star on a pair that
+ * found each other. A pair that did not is shaken and left exactly as it was —
+ * no colour, nothing crossed out, nothing to be ashamed of.
+ */
 export function Match({ step, language, onComplete }: Props) {
   const rng = useMemo(() => createRng(seedFrom(step.id)), [step.id]);
   const meanings = useMemo(() => shuffle(step.pairs, rng), [step.pairs, rng]);
@@ -43,55 +52,62 @@ export function Match({ step, language, onComplete }: Props) {
     }
   };
 
+  /** A tile is idle, waiting for its pair, or done. */
+  const stateOf = (wordId: string): OptionState =>
+    matched.has(wordId) ? 'chosen-right' : selectedWord === wordId ? 'picked' : 'idle';
+
   return (
     <div>
-      <p className="mb-6 text-center text-xs font-medium uppercase tracking-wide text-muted">
-        {language === 'bn' ? 'জোড়া মেলান' : 'Match the pairs'}
-      </p>
+      <Prompt>{language === 'bn' ? 'জোড়া মেলান' : 'Match the pairs'}</Prompt>
 
+      {/*
+       * One grid rather than two columns, so a word and a meaning always sit
+       * on the same line as each other. Which meaning lands beside which word
+       * means nothing — they are shuffled — but a row that drifts out of line
+       * looks like a mistake, and there are enough real things to read here.
+       */}
       <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-3">
-          {step.pairs.map(({ word }) => (
-            <motion.button
-              key={word.id}
-              onClick={() => choose(word.id)}
-              animate={{ opacity: matched.has(word.id) ? 0.25 : 1 }}
-              whileTap={{ scale: 0.97 }}
-              disabled={matched.has(word.id)}
-              data-testid={`match-word-${word.id}`}
-              className={`card w-full px-2 py-4 ${
-                selectedWord === word.id ? 'ring-2 ring-gold' : ''
-              } ${matched.has(word.id) ? 'border-right' : ''}`}
-            >
-              <span lang="ar" dir="rtl" className="font-quran text-2xl leading-[1.9]">
-                {word.arabic}
-              </span>
-            </motion.button>
-          ))}
-        </div>
+        {step.pairs.map(({ word }, row) => {
+          const pair = meanings[row]!;
+          const wordDone = matched.has(word.id);
+          const meaningDone = matched.has(pair.word.id);
+          return (
+            <Fragment key={word.id}>
+              <motion.button
+                onClick={() => choose(word.id)}
+                // Settled rather than gone: a matched pair stays legible, so
+                // the learner can still read what they put together.
+                animate={{ opacity: wordDone ? 0.7 : 1 }}
+                whileTap={{ scale: 0.97 }}
+                disabled={wordDone}
+                data-testid={`match-word-${word.id}`}
+                className={`relative grid min-h-[4.5rem] place-items-center rounded-2xl border bg-raised px-2 py-3 ${borderFor(stateOf(word.id))}`}
+              >
+                <span lang="ar" dir="rtl" className="font-quran text-2xl leading-[1.9]">
+                  {word.arabic}
+                </span>
+                {wordDone && <CornerStar />}
+              </motion.button>
 
-        <div className="space-y-3">
-          {meanings.map(({ word, meaning }) => (
-            <motion.button
-              key={word.id}
-              onClick={() => pick(word.id)}
-              animate={
-                wrongPair === word.id
-                  ? { x: [0, -5, 5, -3, 3, 0] }
-                  : { opacity: matched.has(word.id) ? 0.25 : 1 }
-              }
-              whileTap={{ scale: 0.97 }}
-              disabled={matched.has(word.id)}
-              lang={language}
-              data-testid={`match-meaning-${word.id}`}
-              className={`card w-full px-3 py-4 text-sm ${
-                matched.has(word.id) ? 'border-right' : ''
-              }`}
-            >
-              {meaning}
-            </motion.button>
-          ))}
-        </div>
+              <motion.button
+                onClick={() => pick(pair.word.id)}
+                animate={
+                  wrongPair === pair.word.id
+                    ? { x: [0, -5, 5, -3, 3, 0] }
+                    : { opacity: meaningDone ? 0.7 : 1 }
+                }
+                whileTap={{ scale: 0.97 }}
+                disabled={meaningDone}
+                lang={language}
+                data-testid={`match-meaning-${pair.word.id}`}
+                className={`relative flex min-h-[4.5rem] items-center rounded-2xl border bg-raised px-3 py-3 text-start font-display text-sm leading-snug ${borderFor(meaningDone ? 'chosen-right' : 'idle')}`}
+              >
+                {pair.meaning}
+                {meaningDone && <CornerStar />}
+              </motion.button>
+            </Fragment>
+          );
+        })}
       </div>
     </div>
   );

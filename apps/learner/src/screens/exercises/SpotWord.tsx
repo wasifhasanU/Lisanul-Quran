@@ -6,6 +6,7 @@ import { citeAyah } from '../../domain/citation.ts';
 import type { Language } from '../../data/types.ts';
 import { meaningIn, transliterationFor } from '../../data/types.ts';
 import { AudioButton } from '../../ui/AudioButton.tsx';
+import { Medallion, Prompt } from './parts.tsx';
 
 interface Props {
   step: SpotWordStep;
@@ -17,7 +18,17 @@ interface Props {
   onAnswer: (index: number) => void;
 }
 
-/** Tap the word inside the ayah. */
+/**
+ * Tap the word inside the ayah.
+ *
+ * The word to find sits on its medallion like every other word under study
+ * (`parts.tsx`), and the ayah is read below it exactly as it is stored, with
+ * its harakat, in the Quran font (CLAUDE.md rule 3).
+ *
+ * The word that was tapped is never struck through or reddened: a wrong one
+ * simply steps back and the right one is lit, so the learner's eye ends on
+ * the ayah rather than on their mistake.
+ */
 export function SpotWord({
   step,
   language,
@@ -31,30 +42,25 @@ export function SpotWord({
 
   return (
     <div>
-      <p className="mb-2 text-center text-xs font-medium uppercase tracking-wide text-muted">
-        {language === 'bn' ? 'আয়াতে শব্দটি খুঁজুন' : 'Find the word in the ayah'}
-      </p>
+      <Prompt>{language === 'bn' ? 'আয়াতে শব্দটি খুঁজুন' : 'Find the word in the ayah'}</Prompt>
 
-      <div className="mb-6 text-center">
-        <p lang="ar" dir="rtl" className="font-quran text-4xl leading-[1.8]">
-          {step.word.arabic}
-        </p>
-        {showTransliteration && translit && (
-          <p className="mt-1 text-sm italic text-muted" data-testid="transliteration">
-            {translit}
-          </p>
-        )}
+      <Medallion
+        arabic={step.word.arabic}
+        translit={showTransliteration ? translit : null}
+        size={160}
+        arabicClass="text-[2.25rem]"
+      >
         {meaning && (
-          <p lang={language} className="mt-1 text-sm text-muted">
+          <p lang={language} className="mt-2 font-display text-base text-muted">
             {meaning}
           </p>
         )}
         <div className="mt-3 flex justify-center">
           <AudioButton word={step.word} language={language} />
         </div>
-      </div>
+      </Medallion>
 
-      <div className="card px-4 py-6">
+      <div className="card mt-7 px-4 py-6">
         <p lang="ar" dir="rtl" className="text-center font-quran text-3xl leading-[2.3]">
           {step.tokens.map((token, index) => {
             const isAnswer = index === step.answerIndex;
@@ -80,9 +86,12 @@ export function SpotWord({
                   data-testid={`token-${index}`}
                   className={`mx-0.5 inline-block rounded-lg px-1.5 py-0.5 transition-colors ${
                     show === 'right' || show === 'reveal'
-                      ? 'bg-green text-white'
+                      ? // The ayah keeps its own ink: the word is lit from
+                        // behind rather than repainted, so every harakat on it
+                        // stays as legible as it was.
+                        'bg-green-soft ring-1 ring-[color:var(--night-deep)]'
                       : show === 'wrong'
-                        ? 'bg-gold-soft'
+                        ? 'opacity-45'
                         : ''
                   }`}
                 >

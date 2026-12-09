@@ -20,6 +20,7 @@ import { isBackSwipe } from '../ui/gestures.ts';
 import { Screen } from '../ui/Screen.tsx';
 import { WordCard } from '../ui/WordCard.tsx';
 import { ChooseArabic, ChooseMeaning } from './exercises/Choice.tsx';
+import { Prompt } from './exercises/parts.tsx';
 import { Flashcard } from './exercises/Flashcard.tsx';
 import { Match } from './exercises/Match.tsx';
 import { SpotWord } from './exercises/SpotWord.tsx';
@@ -221,9 +222,7 @@ export function Lesson({ lessonId, words, review = false, onFinish, onQuit }: Pr
                       <span aria-hidden="true">←</span>
                     </button>
                   )}
-                  <p className="text-xs font-medium uppercase tracking-wide text-muted">
-                    {t.newWord}
-                  </p>
+                  <Prompt spaced={false}>{t.newWord}</Prompt>
                   {introAt && (
                     <p
                       className="mt-1 text-xs tabular-nums text-muted"

@@ -5,6 +5,7 @@ import type { Language } from '../../data/types.ts';
 import { meaningIn, transliterationFor } from '../../data/types.ts';
 import { AudioButton } from '../../ui/AudioButton.tsx';
 import { Button } from '../../ui/Button.tsx';
+import { Prompt } from './parts.tsx';
 
 interface Props {
   step: FlashcardStep;
@@ -21,6 +22,12 @@ const SWIPE_THRESHOLD = 110;
  *
  * Buttons sit underneath for anyone who would rather tap — swiping is never
  * the only way to answer.
+ *
+ * The card is the medallion here: it is already the one thing on the screen,
+ * so the word is set large on the paper itself rather than on a star inside a
+ * star. Everything else speaks the lesson's vocabulary (`parts.tsx`) — the
+ * gold prompt above, and two soft marks for the two answers, neither of them
+ * louder than the other, because "learn it again" is not a failure.
  */
 export function Flashcard({ step, language, showTransliteration, onAnswer }: Props) {
   const [revealed, setRevealed] = useState(false);
@@ -34,9 +41,7 @@ export function Flashcard({ step, language, showTransliteration, onAnswer }: Pro
 
   return (
     <div>
-      <p className="mb-6 text-center text-xs font-medium uppercase tracking-wide text-muted">
-        {language === 'bn' ? 'জানেন কি?' : 'Do you know it?'}
-      </p>
+      <Prompt>{language === 'bn' ? 'জানেন কি?' : 'Do you know it?'}</Prompt>
 
       <motion.div
         drag="x"
@@ -51,13 +56,13 @@ export function Flashcard({ step, language, showTransliteration, onAnswer }: Pro
       >
         <motion.span
           style={{ opacity: knowOpacity }}
-          className="absolute start-4 top-4 rounded-full bg-green px-3 py-1 text-xs font-bold text-white"
+          className="eyebrow absolute start-4 top-4 rounded-full border border-[color:var(--night-deep)] bg-green-soft px-3 py-1 text-green"
         >
           {language === 'bn' ? 'জানি' : 'I know it'}
         </motion.span>
         <motion.span
           style={{ opacity: againOpacity }}
-          className="absolute end-4 top-4 rounded-full bg-gold px-3 py-1 text-xs font-bold text-white"
+          className="eyebrow absolute end-4 top-4 rounded-full border border-[color:var(--gold)] bg-gold-soft px-3 py-1 text-gold"
         >
           {language === 'bn' ? 'আবার' : 'Again'}
         </motion.span>
@@ -67,7 +72,10 @@ export function Flashcard({ step, language, showTransliteration, onAnswer }: Pro
         </p>
 
         {showTransliteration && translit && (
-          <p className="mt-3 text-sm italic text-muted" data-testid="transliteration">
+          <p
+            className="mt-3 text-[0.8125rem] uppercase tracking-[0.22em] text-muted"
+            data-testid="transliteration"
+          >
             {translit}
           </p>
         )}
@@ -77,12 +85,13 @@ export function Flashcard({ step, language, showTransliteration, onAnswer }: Pro
         </div>
 
         {revealed ? (
-          <p lang={language} className="mt-6 text-xl font-semibold">
+          <p lang={language} className="mt-6 font-display text-xl leading-snug">
             {meaning ?? (language === 'bn' ? 'অর্থ যোগ করা হয়নি' : 'No meaning yet')}
           </p>
         ) : (
           <button
             onClick={() => setRevealed(true)}
+            data-testid="show-meaning"
             className="mt-6 text-sm text-muted underline underline-offset-4"
           >
             {language === 'bn' ? 'অর্থ দেখুন' : 'Show meaning'}
