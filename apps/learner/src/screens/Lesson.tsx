@@ -75,7 +75,10 @@ export function Lesson({ lessonId, words, review = false, onFinish, onQuit }: Pr
   const [answered, setAnswered] = useState<{ value: string; correct: boolean } | null>(null);
   const [correction, setCorrection] = useState<string | undefined>();
   const [score, setScore] = useState<LessonScore>({ correct: 0, wrong: 0, newWords: 0 });
-  const [finishing, setFinishing] = useState(false);
+  // Whether the hand-off to the completion screen has been made. A ref
+  // rather than state: it decides nothing about what is drawn, and it must be
+  // true the instant it is set, not a render later.
+  const handedOff = useRef(false);
   // Which way the cards should slide: forward by default, backwards when the
   // learner returns to a word, so going back looks like going back.
   const [direction, setDirection] = useState<1 | -1>(1);
@@ -166,14 +169,26 @@ export function Lesson({ lessonId, words, review = false, onFinish, onQuit }: Pr
   }, [index, queue]);
 
   const finish = useCallback(async () => {
-    setFinishing(true);
     const earned = await completeLesson(lessonId, score);
     onFinish(score, earned);
   }, [completeLesson, lessonId, onFinish, score]);
 
+  /**
+   * The queue is empty: the lesson is over.
+   *
+   * This happens in an effect rather than on the way through the render that
+   * discovers it. Finishing writes the XP and the streak to the store, and
+   * writing to another component while React is in the middle of drawing this
+   * one is a real error, not a style point — React says so in the console, and
+   * what it warns about is a render that cannot be trusted to be repeatable.
+   */
+  useEffect(() => {
+    if (step || handedOff.current) return;
+    handedOff.current = true;
+    void finish();
+  }, [step, finish]);
+
   if (!step) {
-    // Queue exhausted — hand off to the completion screen.
-    if (!finishing) void finish();
     return (
       <Screen center>
         <p className="text-center text-sm text-muted">…</p>

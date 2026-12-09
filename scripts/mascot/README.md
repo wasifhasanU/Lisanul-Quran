@@ -29,7 +29,7 @@ Output:
 
 | where | what |
 | --- | --- |
-| `assets/hudhud/master/hudhud-<pose>.png` | 1024px transparent masters |
+| `assets/hudhud/master/hudhud-<pose>.png` | 1024px transparent masters — **not committed**; they rebuild from the raws, which are |
 | `apps/learner/public/mascot/hudhud-<pose>-{256,512,1024}.webp` | what the app ships |
 | `apps/learner/public/{favicon-*,apple-touch-icon,pwa-*}.png` | the app's icons |
 

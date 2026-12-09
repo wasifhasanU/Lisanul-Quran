@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { dueOrder } from './domain/srs.ts';
 import { finishedLesson, leavesRegion, planJourney, type RegionPlan } from './domain/journey.ts';
+import { DevFlight } from './ui/DevFlight.tsx';
 import { chapterOpenedBy } from './domain/storyline.ts';
 import { accuracy } from './domain/xp.ts';
 import type { Gift } from './domain/gifts.ts';
@@ -275,6 +276,17 @@ function Shell() {
             to={route.to}
             language={language}
             onDone={() => setRoute({ name: 'home' })}
+          />
+        )}
+
+        {/* Development only: the flight, without the lessons it takes to earn
+            one. `import.meta.env.DEV` is a constant at build time, so none of
+            this is in what a learner is sent. */}
+        {import.meta.env.DEV && route.name === 'home' && (
+          <DevFlight
+            key="dev-flight"
+            journey={journey}
+            onFly={(to) => setRoute({ name: 'flight', to })}
           />
         )}
 

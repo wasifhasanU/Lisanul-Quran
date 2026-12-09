@@ -31,3 +31,7 @@ supabase/.env
 # The source files carry their own licences and must be fetched from source.
 scripts/seed-import/data/raw/
 scripts/seed-import/out/
+
+# Hudhud's 1024px masters. Built from assets/hudhud/raw, which is committed,
+# by scripts/mascot/build.py — so they are kept on disk and not in history.
+assets/hudhud/master/
