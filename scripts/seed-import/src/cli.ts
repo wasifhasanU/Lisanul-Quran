@@ -5,6 +5,8 @@ import { DATASET_FILE, OUT_DIR } from './config.ts';
 import { writeCsv } from './csv.ts';
 import { explainMissing, fetchSources } from './fetch.ts';
 import { backupCourse, importDataset } from './import.ts';
+import { loadCorpus } from './parse/corpus.ts';
+import { countSurahs, summariseSurahCounts, writeSurahCounts } from './surah-counts.ts';
 
 /**
  * Seed import CLI.
@@ -14,7 +16,8 @@ import { backupCourse, importDataset } from './import.ts';
  *   pnpm dataset  assemble the dataset into out/seed-words.json
  *   pnpm load     write it to Supabase (needs .env)
  *   pnpm csv      write the expert review sheet
- *   pnpm all      dataset -> load -> csv
+ *   pnpm surahs   write the learner app's per-surah occurrence counts
+ *   pnpm all      dataset -> load -> csv -> surahs
  *
  * The verbs avoid `fetch` and `import`, which are built-in pnpm commands and
  * would shadow these scripts.
@@ -93,6 +96,20 @@ async function run(command: string): Promise<void> {
       return;
     }
 
+    case 'surahs': {
+      const report = await fetchSources();
+      if (report.missing.includes('corpus')) {
+        console.log(explainMissing(report.missing));
+        throw new Error('Cannot count surahs without the corpus morphology file.');
+      }
+      console.log('Counting each surah…');
+      const counts = countSurahs(loadCorpus());
+      const file = writeSurahCounts(counts);
+      console.log(summariseSurahCounts(counts).join('\n'));
+      console.log(`Wrote ${file}`);
+      return;
+    }
+
     case 'csv': {
       const file = writeCsv(loadDataset());
       console.log(`Wrote ${file}`);
@@ -103,12 +120,14 @@ async function run(command: string): Promise<void> {
       await run('dataset');
       await run('load');
       await run('csv');
+      await run('surahs');
       return;
     }
 
     default:
       throw new Error(
-        `Unknown command "${command}". Use backup | sources | dataset | load | csv | all.`,
+        `Unknown command "${command}". ` +
+          'Use backup | sources | dataset | load | csv | surahs | all.',
       );
   }
 }

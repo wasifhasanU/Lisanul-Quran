@@ -21,6 +21,8 @@ import { LessonComplete } from './screens/LessonComplete.tsx';
 import { copy } from './copy.ts';
 import { Onboarding } from './screens/Onboarding.tsx';
 import { Profile } from './screens/Profile.tsx';
+import { Roots } from './screens/Roots.tsx';
+import { Surahs } from './screens/Surahs.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { Stories } from './screens/Stories.tsx';
 import { Storyline } from './screens/Storyline.tsx';
@@ -42,6 +44,8 @@ type Route =
   | { name: 'jar' }
   | { name: 'heroes' }
   | { name: 'storyline' }
+  | { name: 'roots' }
+  | { name: 'surahs' }
   /**
    * The scene finishing a place has just opened, read where it was earned.
    * `then` is the place Hudhud flies on to afterwards, when there is one.
@@ -281,6 +285,8 @@ function Shell() {
             onJar={() => setRoute({ name: 'jar' })}
             onHeroes={() => setRoute({ name: 'heroes' })}
             onStoryline={() => setRoute({ name: 'storyline' })}
+            onRoots={() => setRoute({ name: 'roots' })}
+            onSurahs={() => setRoute({ name: 'surahs' })}
           />
         )}
         {route.name === 'vault' && (
@@ -295,6 +301,12 @@ function Shell() {
         )}
         {route.name === 'storyline' && (
           <Storyline key="storyline" onBack={() => setRoute({ name: 'profile' })} />
+        )}
+        {route.name === 'roots' && (
+          <Roots key="roots" onBack={() => setRoute({ name: 'profile' })} />
+        )}
+        {route.name === 'surahs' && (
+          <Surahs key="surahs" onBack={() => setRoute({ name: 'profile' })} />
         )}
         {route.name === 'settings' && (
           <Settings key="settings" onCredits={() => setRoute({ name: 'credits' })} />

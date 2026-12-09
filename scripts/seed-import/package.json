@@ -9,6 +9,7 @@
     "dataset": "node src/cli.ts dataset",
     "load": "node src/cli.ts load",
     "csv": "node src/cli.ts csv",
+    "surahs": "node src/cli.ts surahs",
     "all": "node src/cli.ts all",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

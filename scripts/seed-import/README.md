@@ -21,7 +21,8 @@ pnpm sources   # download / verify source files
 pnpm dataset   # assemble out/seed-words.json
 pnpm load      # write to Supabase (needs .env)
 pnpm csv       # write the expert review sheet
-pnpm all       # dataset -> load -> csv
+pnpm surahs    # write the learner app's per-surah occurrence counts
+pnpm all       # dataset -> load -> csv -> surahs
 ```
 
 (The verbs avoid `fetch` and `import`, which are built-in pnpm commands, and
@@ -76,8 +77,26 @@ word-by-word audio is excluded from their Content Sync route. The word's Quran
 location (surah, ayah, word position) is stored on its example, which is the
 reference needed to stream audio at runtime once an app is registered.
 
+## Per-surah counts
+
+`pnpm surahs` writes `apps/learner/src/data/quran-surah-counts.txt`: for every
+item of Quranic vocabulary, how many of each surah's morphological segments it
+accounts for, plus each surah's total. It is what lets the learner app say "you
+now understand 48% of the words in Al-Mulk" (spec 2.1, 3.8).
+
+It needs only the corpus morphology file, not the database. It is counted the
+same way `quran_count` is, so an item's per-surah counts add up to its
+`quran_count`, and the per-surah totals add up to the whole-Quran denominator
+the app already uses (128,219 segments). No Quranic text, meaning or
+translation is written into it — only counts of where things occur.
+
+The file is committed, because the app ships it: regenerate it when the corpus
+file is replaced, not when the course changes (it covers every item in the
+Quran, taught or not).
+
 ## Output
 
 - `out/seed-words.json` — the assembled dataset
 - `out/seed-words-review.csv` — the expert review sheet, UTF-8 **with BOM** so
   Excel renders Bangla and Arabic correctly, every field alongside its source
+- `apps/learner/src/data/quran-surah-counts.txt` — the per-surah counts above

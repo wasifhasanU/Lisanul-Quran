@@ -4,6 +4,7 @@ import { computeCoverage, TOTAL_QURAN_SEGMENTS } from '../domain/coverage.ts';
 import { displayedStreak } from '../domain/streak.ts';
 import { passport } from '../domain/gifts.ts';
 import { placesInOrder } from '../domain/journey.ts';
+import { rootBook } from '../domain/roots.ts';
 import { useApp } from '../store/app.tsx';
 import { Khatam } from '../ui/Khatam.tsx';
 import { Screen } from '../ui/Screen.tsx';
@@ -14,12 +15,16 @@ export function Profile({
   onJar,
   onHeroes,
   onStoryline,
+  onRoots,
+  onSurahs,
 }: {
   onVault: () => void;
   onStories: () => void;
   onJar: () => void;
   onHeroes: () => void;
   onStoryline: () => void;
+  onRoots: () => void;
+  onSurahs: () => void;
 }) {
   const {
     words,
@@ -42,6 +47,8 @@ export function Profile({
   const stamped = passport(placesInOrder(regions, language), gifts).filter(
     (stamp) => stamp.gift,
   ).length;
+
+  const roots = rootBook(words, new Set(progress.keys()));
 
   const tiles = [
     [language === 'bn' ? 'শেখা শব্দ' : 'Words learned', digits(learnedWords.length, language)],
@@ -178,6 +185,26 @@ export function Profile({
             }
           />
         </button>
+        <button
+          type="button"
+          onClick={onRoots}
+          data-testid="open-roots"
+          className="card flex w-full items-center gap-4 px-5 py-4 text-start"
+        >
+          <Mark name="roots" />
+          <Label
+            title={language === 'bn' ? 'শব্দমূলের বই' : 'Root book'}
+            note={
+              roots.met.length === 0
+                ? language === 'bn'
+                  ? 'এখনও কোনো পাতা খোলেনি'
+                  : 'No pages open yet'
+                : language === 'bn'
+                  ? `${digits(roots.met.length, language)}টি পরিবার`
+                  : `${digits(roots.met.length, language)} ${roots.met.length === 1 ? 'family' : 'families'}`
+            }
+          />
+        </button>
       </nav>
 
       <section className="card mt-6 px-5 py-6">
@@ -214,6 +241,17 @@ export function Profile({
               : 'Some words have no occurrence count yet, so real coverage is higher than shown.'}
           </p>
         )}
+
+        {/* The same figure asked of one surah at a time, which is the version a
+            learner can act on (spec 2.1). */}
+        <button
+          type="button"
+          onClick={onSurahs}
+          data-testid="open-surahs"
+          className="mt-5 min-h-11 text-start text-xs font-semibold text-green"
+        >
+          {language === 'bn' ? 'সূরা ধরে ধরে দেখুন' : 'See it surah by surah'} →
+        </button>
       </section>
     </Screen>
   );
@@ -240,7 +278,7 @@ function Label({ title, note }: { title: string; note: string }) {
  * Drawn here in the same thin line as the tab bar's, so the app owes nothing
  * to an icon set and the four rows read as one set of things.
  */
-function Mark({ name }: { name: 'storyline' | 'stories' | 'jar' | 'heroes' }) {
+function Mark({ name }: { name: 'storyline' | 'stories' | 'jar' | 'heroes' | 'roots' }) {
   const paths: Record<typeof name, string> = {
     // A path with a bird above it: the journey itself.
     storyline:
@@ -249,6 +287,8 @@ function Mark({ name }: { name: 'storyline' | 'stories' | 'jar' | 'heroes' }) {
       'M12 6.5C10.5 5.2 8.4 4.6 6 4.6V17c2.4 0 4.5.6 6 1.9 1.5-1.3 3.6-1.9 6-1.9V4.6c-2.4 0-4.5.6-6 1.9Zm0 0v12.4',
     jar: 'M9 4.5h6M8.5 7.2h7A2.5 2.5 0 0 1 18 9.7V17a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 17V9.7a2.5 2.5 0 0 1 2.5-2.5Zm-2 6h11',
     heroes: 'M12 4.5l1.9 4.4 4.6.4-3.5 3 1 4.6L12 14.5l-3.9 2.4 1-4.6-3.5-3 4.6-.4L12 4.5Z',
+    // Three letters and what grows out of them: a stem with two branches.
+    roots: 'M12 20V7m0 6-3.6-3.2M12 13l3.6-3.2M12 7 9 4.6M12 7l3-2.4',
   };
 
   return (
