@@ -82,6 +82,27 @@ export function playWrong(): void {
   ]);
 }
 
+/**
+ * One soft note for a pair that found each other.
+ *
+ * Lighter than the correct tone on purpose: matching is five of these in a
+ * row, and five full rises would be a fanfare for arranging some cards. The
+ * rise stays for the end of the exercise, where it means something.
+ */
+export function playPair(): void {
+  play([{ frequency: 783.99, startAt: 0, duration: 0.1, peak: 0.065 }]);
+}
+
+/**
+ * The quietest thing in here: a pair that did not match.
+ *
+ * Barely a sound — the learner has already seen the shake, and a pair that
+ * did not match is not a wrong answer, it is a guess that is still being made.
+ */
+export function playNudge(): void {
+  play([{ frequency: 329.63, startAt: 0, duration: 0.11, peak: 0.04 }]);
+}
+
 /** A short arpeggio for finishing a lesson. */
 export function playCelebrate(): void {
   play([
@@ -115,6 +136,18 @@ export function feedbackCorrect({ soundEffects, vibration }: FeedbackOptions): v
 export function feedbackWrong({ soundEffects, vibration }: FeedbackOptions): void {
   if (soundEffects) playWrong();
   if (vibration) vibrate([14, 60, 14]);
+}
+
+/** A pair found. A tap of a thing landing in place, and nothing more. */
+export function feedbackPair({ soundEffects, vibration }: FeedbackOptions): void {
+  if (soundEffects) playPair();
+  if (vibration) vibrate(10);
+}
+
+/** A pair that did not match: the gentlest answer this app gives. */
+export function feedbackNudge({ soundEffects, vibration }: FeedbackOptions): void {
+  if (soundEffects) playNudge();
+  if (vibration) vibrate(8);
 }
 
 export function feedbackCelebrate({ soundEffects, vibration }: FeedbackOptions): void {

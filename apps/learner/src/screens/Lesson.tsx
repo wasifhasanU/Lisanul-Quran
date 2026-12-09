@@ -11,7 +11,13 @@ import type { Grade } from '../domain/srs.ts';
 import type { LearnerWord } from '../data/types.ts';
 import { meaningIn } from '../data/types.ts';
 import type { LessonScore } from '../domain/xp.ts';
-import { feedbackCorrect, feedbackWrong, unlockAudio } from '../audio/tones.ts';
+import {
+  feedbackCorrect,
+  feedbackNudge,
+  feedbackPair,
+  feedbackWrong,
+  unlockAudio,
+} from '../audio/tones.ts';
 import { copy, digits } from '../copy.ts';
 import { useApp } from '../store/app.tsx';
 import { Button } from '../ui/Button.tsx';
@@ -285,6 +291,16 @@ export function Lesson({ lessonId, words, review = false, onFinish, onQuit }: Pr
               <Match
                 step={step}
                 language={language}
+                // Each pair is heard as it lands; the rise is kept for the end.
+                onTry={(pairedUp) => {
+                  void unlockAudio();
+                  const options = {
+                    soundEffects: settings.soundEffects,
+                    vibration: settings.vibration,
+                  };
+                  if (pairedUp) feedbackPair(options);
+                  else feedbackNudge(options);
+                }}
                 onComplete={(mistakes) =>
                   settle(
                     mistakes === 0,

@@ -11,6 +11,13 @@ interface Props {
   language: Language;
   /** Called once, when every pair is matched. `mistakes` feeds the grading. */
   onComplete: (mistakes: number) => void;
+  /**
+   * Called on every try, so each pair can be heard and felt as it lands.
+   *
+   * Separate from `onComplete` because they say different things: this one is
+   * a thing clicking into place, that one is the exercise being over.
+   */
+  onTry?: (matched: boolean) => void;
 }
 
 /**
@@ -20,8 +27,12 @@ interface Props {
  * the word waiting for its pair, an emerald edge and a star on a pair that
  * found each other. A pair that did not is shaken and left exactly as it was —
  * no colour, nothing crossed out, nothing to be ashamed of.
+ *
+ * Every try is heard and felt as it happens (`onTry`), rather than the whole
+ * exercise going by in silence and then chiming once at the end. Five pairs is
+ * five small things landing in place, and that is most of the pleasure of it.
  */
-export function Match({ step, language, onComplete }: Props) {
+export function Match({ step, language, onComplete, onTry }: Props) {
   const rng = useMemo(() => createRng(seedFrom(step.id)), [step.id]);
   const meanings = useMemo(() => shuffle(step.pairs, rng), [step.pairs, rng]);
 
@@ -43,11 +54,16 @@ export function Match({ step, language, onComplete }: Props) {
       const next = new Set(matched).add(pairWordId);
       setMatched(next);
       setSelectedWord(null);
-      if (next.size === step.pairs.length) onComplete(mistakes);
+      // The last pair is not announced twice: finishing the exercise has its
+      // own sound, and it supersedes the tap of a pair landing.
+      const done = next.size === step.pairs.length;
+      if (done) onComplete(mistakes);
+      else onTry?.(true);
     } else {
       setMistakes((count) => count + 1);
       setWrongPair(pairWordId);
       setSelectedWord(null);
+      onTry?.(false);
       window.setTimeout(() => setWrongPair(null), 420);
     }
   };

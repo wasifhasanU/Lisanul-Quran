@@ -24,9 +24,9 @@ const pairs = FIXTURE_WORDS.slice(0, 3).map((word) => ({
 
 const step: MatchStep = { id: 'lesson-1:match', kind: 'match', pairs };
 
-const open = (onComplete = vi.fn()) => {
-  render(<Match step={step} language="en" onComplete={onComplete} />);
-  return { onComplete, user: userEvent.setup({ delay: null }) };
+const open = (onComplete = vi.fn(), onTry = vi.fn()) => {
+  render(<Match step={step} language="en" onComplete={onComplete} onTry={onTry} />);
+  return { onComplete, onTry, user: userEvent.setup({ delay: null }) };
 };
 
 const word = (index: number) => screen.getByTestId(`match-word-${pairs[index]!.word.id}`);
@@ -78,6 +78,31 @@ describe('matching a pair', () => {
 
     expect(onComplete).toHaveBeenCalledTimes(1);
     expect(onComplete).toHaveBeenCalledWith(1);
+  });
+
+  it('says so on every try, so each pair can be heard as it lands', async () => {
+    const { user, onTry } = open();
+
+    await user.click(word(0));
+    await user.click(meaning(1));
+    expect(onTry).toHaveBeenLastCalledWith(false);
+
+    await user.click(word(0));
+    await user.click(meaning(0));
+    expect(onTry).toHaveBeenLastCalledWith(true);
+  });
+
+  it('does not announce the last pair twice', async () => {
+    const { user, onTry, onComplete } = open();
+
+    for (const index of [0, 1, 2]) {
+      await user.click(word(index));
+      await user.click(meaning(index));
+    }
+
+    // Finishing has its own sound; the final pair does not also get the tap.
+    expect(onTry).toHaveBeenCalledTimes(2);
+    expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
   it('asks in the reader’s own language', () => {
