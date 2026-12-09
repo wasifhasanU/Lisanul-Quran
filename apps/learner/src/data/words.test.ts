@@ -20,8 +20,9 @@ vi.mock('../supabase.ts', () => ({
 }));
 
 const cached: unknown[] = [];
+const cacheWords = vi.fn(async () => {});
 vi.mock('../store/db.ts', () => ({
-  cacheWords: async () => {},
+  cacheWords,
   getCachedWords: async () => cached,
   getLastSyncedAt: async () => null,
 }));
@@ -38,6 +39,48 @@ beforeEach(() => {
   cached.length = 0;
   select.mockReturnValue({ eq, order });
   eq.mockReturnValue({ order });
+});
+
+/**
+ * Whether the device may remove a word it has.
+ *
+ * A word that stops being published has to leave the device, or it lingers
+ * with no region and the path grows a nameless one at the end — which is how
+ * Region 15 appeared. But a reply that carried only part of the course looks
+ * exactly like a course that has shrunk, and acting on that would delete the
+ * words a learner needs on a plane (CLAUDE.md rule 5). So the server's own
+ * count decides, and anything short of certainty removes nothing.
+ */
+describe('what the device is told it may forget', () => {
+  it('may remove, when the server sent as many rows as it counted', async () => {
+    const rows = [row('published'), { ...row('published'), id: 'w-2' }];
+    order.mockResolvedValue({ data: rows, error: null, count: 2 });
+
+    await loadPublishedWords();
+    expect(cacheWords).toHaveBeenCalledWith(expect.anything(), { whole: true });
+  });
+
+  it('may not, when the reply was cut short of the count', async () => {
+    order.mockResolvedValue({ data: [row('published')], error: null, count: 900 });
+
+    await loadPublishedWords();
+    expect(cacheWords).toHaveBeenCalledWith(expect.anything(), { whole: false });
+  });
+
+  it('may not, when the server did not count at all', async () => {
+    order.mockResolvedValue({ data: [row('published')], error: null, count: null });
+
+    await loadPublishedWords();
+    expect(cacheWords).toHaveBeenCalledWith(expect.anything(), { whole: false });
+  });
+
+  it('writes nothing at all when the reply was empty', async () => {
+    order.mockResolvedValue({ data: [], error: null, count: 0 });
+
+    await loadPublishedWords();
+    // An empty reply is not a reason to wipe a learner's course.
+    expect(cacheWords).not.toHaveBeenCalled();
+  });
 });
 
 describe('loading published words', () => {

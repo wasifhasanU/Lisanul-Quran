@@ -79,18 +79,26 @@ export interface LoadResult {
 
 export async function loadPublishedWords(): Promise<LoadResult> {
   try {
-    const { data, error } = await withTimeout(
+    const { data, error, count } = await withTimeout(
       supabase
         .from('words')
-        .select(SELECT)
+        .select(SELECT, { count: 'exact' })
         .eq('status', LEARNER_VISIBLE_STATUS)
         .order('sort_order', { ascending: true }),
     );
 
     if (error) throw new Error(error.message);
 
-    const words = (data ?? []).map(toLearnerWord).filter(isPublished);
-    if (words.length > 0) await cacheWords(words);
+    const rows = data ?? [];
+    const words = rows.map(toLearnerWord).filter(isPublished);
+
+    // Whether this is the whole published course or only as much of it as one
+    // request would carry. The server counts what it matched, so a truncated
+    // reply is told apart from a course that has genuinely shrunk — and only
+    // the second may remove a word from the device. Where it declines to
+    // count, nothing is removed.
+    const whole = count !== null && count === rows.length;
+    if (words.length > 0) await cacheWords(words, { whole });
 
     return { words, source: 'network', lastSyncedAt: await getLastSyncedAt() };
   } catch (error) {

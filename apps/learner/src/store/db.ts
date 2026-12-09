@@ -485,9 +485,45 @@ export async function putProgress(progress: WordProgress): Promise<void> {
   await db.progress.put(progress);
 }
 
-export async function cacheWords(words: readonly LearnerWord[]): Promise<void> {
+/**
+ * The published words, on the device.
+ *
+ * `whole` says whether `words` is the entire published course or only part of
+ * it, and it decides whether anything is removed. It has to be asked, because
+ * the two mistakes here are not the same size.
+ *
+ * Writing without removing — which is what this did until now — leaves a word
+ * on the device after it stops being published. The learner keeps meeting it;
+ * it has no region any more, so the path grows a nameless region at the end
+ * holding whatever was retired, and nothing in the app can account for it.
+ * That is how Region 15 appeared: thirty words retired by an import in
+ * December stayed on every device that had them.
+ *
+ * Removing when the course was only partly received is worse. A truncated
+ * fetch would look exactly like a course that had shrunk, and the words a
+ * learner needs on a plane would be deleted by a request that half succeeded
+ * (CLAUDE.md rule 5). So nothing is removed unless the caller knows it has
+ * everything, and when in doubt a stale word is kept rather than a real one
+ * destroyed.
+ */
+export async function cacheWords(
+  words: readonly LearnerWord[],
+  { whole }: { whole: boolean },
+): Promise<void> {
   const cachedAt = new Date().toISOString();
-  await db.words.bulkPut(words.map((word) => ({ id: word.id, word, cachedAt })));
+  const rows = words.map((word) => ({ id: word.id, word, cachedAt }));
+
+  await db.transaction('rw', db.words, async () => {
+    if (whole) {
+      const published = new Set(rows.map((row) => row.id));
+      const retired = (await db.words.toCollection().primaryKeys()).filter(
+        (id) => !published.has(id),
+      );
+      if (retired.length > 0) await db.words.bulkDelete(retired);
+    }
+    await db.words.bulkPut(rows);
+  });
+
   await db.meta.put({ id: 'meta', lastSyncedAt: cachedAt });
 }
 
