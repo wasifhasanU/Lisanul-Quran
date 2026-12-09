@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { copy, digits } from '../copy.ts';
 import {
@@ -10,6 +10,8 @@ import {
   type RegionPlan,
 } from '../domain/journey.ts';
 import { journeyByNumber, journeyName } from '@lisanul/shared/regions';
+import { RegionArt } from '../ui/RegionArt.tsx';
+import { regionsToKeep, warmRegionArt } from '../ui/regionArt.ts';
 import {
   daysBetween,
   daysLeftToRestore,
@@ -82,6 +84,17 @@ export function Home({ onStartLesson, onReview, onJar }: Props) {
   const back = away >= 2 && !isActiveToday(stats.streak, now);
   const mood: WalkerMood = goal >= 1 ? 'resting' : back ? 'welcome' : 'walking';
 
+  // The place the learner is in, and the one after it. Those two paintings
+  // are fetched at once and kept, so a walk that carries on with no network
+  // still arrives somewhere painted (CLAUDE.md rule 5). The rest of the path
+  // loads as it is scrolled to, which is nine megabytes not spent.
+  const keep = useMemo(() => regionsToKeep(journey), [journey]);
+  const painted = useMemo(() => new Set(keep), [keep]);
+
+  useEffect(() => {
+    for (const key of keep) warmRegionArt(key);
+  }, [keep]);
+
   return (
     <div className="tone-dark min-h-dvh">
       <div className="night-glow">
@@ -145,6 +158,7 @@ export function Home({ onStartLesson, onReview, onJar }: Props) {
                   region={region}
                   language={language}
                   mood={mood}
+                  painted={painted.has(region.key)}
                   onStartLesson={onStartLesson}
                 />
               </Fragment>
@@ -350,11 +364,14 @@ function Region({
   region,
   language,
   mood,
+  painted,
   onStartLesson,
 }: {
   region: RegionPlan;
   language: Language;
   mood: WalkerMood;
+  /** Whether this place's painting is wanted at once rather than on approach. */
+  painted: boolean;
   onStartLesson: (lessonId: string, words: LearnerWord[]) => void;
 }) {
   const stillness = useReducedMotion();
@@ -362,12 +379,29 @@ function Region({
 
   return (
     <section data-testid={`region-${region.key}`} data-state={region.state} className="relative">
-      {/* The place's own light, behind its stretch of the path. */}
+      {/* The place itself, painted. First in the section, so everything after
+          it — the glow, the name, the trail, Hudhud — paints on top. */}
+      <RegionArt regionKey={region.key} eager={painted} />
+
+      {/*
+        The place's own light, behind its stretch of the path.
+
+        Its centre used to sit on the box's own top edge, which meant the
+        colour was at full strength exactly where the box began. Over the
+        plain night that was invisible; over a painting it drew a line across
+        the path at every region. So the light is centred inside its box now
+        and faded out at both ends, and it is quieter than it was, because a
+        painted place already has light of its own.
+      */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 -top-10 h-72 opacity-70"
+        className="pointer-events-none absolute inset-x-0 -top-10 h-72 opacity-45"
         style={{
-          background: `radial-gradient(60% 50% at 50% 0%, ${region.theme.glow} 0%, transparent 70%)`,
+          background: `radial-gradient(65% 60% at 50% 38%, ${region.theme.glow} 0%, transparent 72%)`,
+          maskImage:
+            'linear-gradient(to bottom, transparent 0%, black 38%, black 72%, transparent 100%)',
+          WebkitMaskImage:
+            'linear-gradient(to bottom, transparent 0%, black 38%, black 72%, transparent 100%)',
         }}
       />
 
@@ -376,7 +410,7 @@ function Region({
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: '-80px' }}
         transition={{ duration: 0.5, ease: 'easeOut' }}
-        className="relative pb-3 pt-6 text-center"
+        className="over-art relative pb-3 pt-6 text-center"
       >
         <p className="eyebrow text-muted">
           {language === 'bn' ? 'অঞ্চল' : 'Region'} {digits(region.number, language)}
@@ -639,7 +673,7 @@ function JourneyLabel({ number, language }: { number: number; language: Language
 
   return (
     <p
-      className="eyebrow mb-5 text-center text-[11px] text-gold/70"
+      className="over-art eyebrow mb-5 text-center text-[11px] text-gold"
       data-testid={`journey-${number}`}
     >
       {journeyName(journey, language)}

@@ -176,6 +176,15 @@
   text-transform: uppercase;
 }
 
+/* For words that sit over a painting: a breath of night behind the letters,
+   so a bright sky cannot swallow them. Soft enough to be invisible over the
+   plain dark background, where most of these words still are. */
+@utility over-art {
+  text-shadow:
+    0 1px 12px rgba(5, 18, 13, 0.9),
+    0 0 3px rgba(5, 18, 13, 0.7);
+}
+
 /* Gold leaf, for a medal or a star that has been earned. */
 @utility foil {
   background-image: var(--gold-foil);
