@@ -12,13 +12,13 @@ export default defineConfig({
       // The learner app must work offline (CLAUDE.md rule 5), so the app shell
       // and the fonts are precached. Audio is cached on demand once the audio
       // feature exists.
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['favicon-16x16.png', 'favicon-32x32.png', 'apple-touch-icon.png'],
       manifest: {
         name: 'Lisanul Quran',
         short_name: 'Lisanul Quran',
         description: 'Learn the words of the Quran, in Bangla and English.',
         lang: 'bn',
-        theme_color: '#0f766e',
+        theme_color: '#0f3d2e',
         background_color: '#fffdf7',
         display: 'standalone',
         orientation: 'portrait',
@@ -28,7 +28,10 @@ export default defineConfig({
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
           { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
           {
-            src: 'pwa-512x512.png',
+            // Android crops this one to whatever shape the launcher likes, so
+            // Hudhud sits well inside the safe middle and the emerald takes
+            // the trimming.
+            src: 'pwa-512x512-maskable.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
@@ -36,9 +39,22 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // Hudhud goes in the precache at the two sizes the app actually
+        // draws him, so he is there on a train with no signal. The 1024
+        // masters are shipped for a large moment and fetched when one comes.
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}', 'mascot/*-{256,512}.webp'],
         navigateFallback: '/index.html',
         runtimeCaching: [
+          {
+            // The big Hudhud, kept once it has been needed.
+            urlPattern: /\/mascot\/hudhud-[a-z0-9-]+-1024\.webp$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'lisanul-mascot',
+              expiration: { maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
           {
             // Word audio from Supabase Storage: play it again offline.
             urlPattern: /\/storage\/v1\/object\/public\/audio\//,

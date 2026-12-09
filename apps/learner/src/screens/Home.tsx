@@ -8,14 +8,21 @@ import {
   type LessonPlan,
   type RegionPlan,
 } from '../domain/journey.ts';
-import { daysLeftToRestore, displayedStreak, restorable, type Lapse } from '../domain/streak.ts';
+import {
+  daysBetween,
+  daysLeftToRestore,
+  displayedStreak,
+  isActiveToday,
+  restorable,
+  toLocalDate,
+  type Lapse,
+} from '../domain/streak.ts';
 import { goalProgress } from '../domain/xp.ts';
 import { isDue } from '../domain/srs.ts';
 import type { LearnerWord, Language } from '../data/types.ts';
 import { useApp } from '../store/app.tsx';
 import { Khatam, Tick } from '../ui/Khatam.tsx';
-import { Feather } from '../ui/GiftView.tsx';
-import { Mascot } from '../ui/Mascot.tsx';
+import { Mascot, MascotFlap } from '../ui/Mascot.tsx';
 
 /**
  * The journey.
@@ -62,18 +69,23 @@ export function Home({ onStartLesson, onReview, onJar }: Props) {
   const taught = allLessons(journey).reduce((total, lesson) => total + lesson.words.length, 0);
   const here = currentStep(journey);
   const waiting = askedAlready ? null : restorable(stats.streak, now);
+  // Today's share is already done. Nothing closes and nothing is pushed —
+  // Hudhud simply sits down, and the path is still there to walk on.
+  const goal = goalProgress(xpToday, settings.dailyGoalMinutes);
+  // Back after a few days away. He is glad to see you and that is all: no
+  // count of what was missed, no apology asked for (spec 2.6).
+  const away = stats.streak.lastActiveDate
+    ? daysBetween(stats.streak.lastActiveDate, toLocalDate(now))
+    : 0;
+  const back = away >= 2 && !isActiveToday(stats.streak, now);
+  const mood: WalkerMood = goal >= 1 ? 'resting' : back ? 'welcome' : 'walking';
 
   return (
     <div className="tone-dark min-h-dvh">
       <div className="night-glow">
         <div className="khatam-dark">
           <div className="mx-auto w-full max-w-md px-4 pb-28 pt-4">
-            <Header
-              language={language}
-              streak={streak}
-              xp={stats.xp}
-              goal={goalProgress(xpToday, settings.dailyGoalMinutes)}
-            />
+            <Header language={language} streak={streak} xp={stats.xp} goal={goal} />
 
             {waiting && (
               <Restore
@@ -116,7 +128,7 @@ export function Home({ onStartLesson, onReview, onJar }: Props) {
 
             {journey.length === 0 && (
               <div className="rounded-3xl border border-line bg-raised/50 px-5 py-10 text-center">
-                <Mascot pose="sleep" size={96} className="mx-auto mb-4" />
+                <Mascot pose="rest" size={96} className="mx-auto mb-4" eager />
                 <p className="font-display text-base">{t.noWordsTitle}</p>
                 <p className="mx-auto mt-2 max-w-xs text-sm text-muted">{t.noWordsBody}</p>
               </div>
@@ -127,6 +139,7 @@ export function Home({ onStartLesson, onReview, onJar }: Props) {
                 key={region.key}
                 region={region}
                 language={language}
+                mood={mood}
                 onStartLesson={onStartLesson}
               />
             ))}
@@ -241,7 +254,8 @@ function Restore({
       className="mb-8 rounded-3xl border border-gold/35 bg-raised/50 px-5 py-5"
     >
       <div className="flex items-start gap-4">
-        <Feather size={40} />
+        {/* The feather is his to give, and it is already in his hand. */}
+        <Mascot pose="feather" size={56} className="-mt-2 shrink-0" eager />
         <div className="flex-1">
           <p className="font-display text-base">
             {bn ? `${days} দিনের ধারাটি অপেক্ষা করছে` : `Your ${days}-day streak is waiting`}
@@ -329,10 +343,12 @@ function Standing({
 function Region({
   region,
   language,
+  mood,
   onStartLesson,
 }: {
   region: RegionPlan;
   language: Language;
+  mood: WalkerMood;
   onStartLesson: (lessonId: string, words: LearnerWord[]) => void;
 }) {
   const stillness = useReducedMotion();
@@ -376,7 +392,7 @@ function Region({
         </div>
       </motion.div>
 
-      <Trail region={region} language={language} onStartLesson={onStartLesson} />
+      <Trail region={region} language={language} mood={mood} onStartLesson={onStartLesson} />
     </section>
   );
 }
@@ -385,10 +401,12 @@ function Region({
 function Trail({
   region,
   language,
+  mood,
   onStartLesson,
 }: {
   region: RegionPlan;
   language: Language;
+  mood: WalkerMood;
   onStartLesson: (lessonId: string, words: LearnerWord[]) => void;
 }) {
   const stillness = useReducedMotion();
@@ -565,7 +583,7 @@ function Trail({
                         }
                   }
                 >
-                  <Walker />
+                  <Walker mood={mood} />
                 </div>
               </>
             )}
@@ -580,16 +598,25 @@ function Trail({
  * Hudhud, where the learner is.
  *
  * He takes a step on the spot — a walk, rather than the bob he does when he is
- * only watching — because the next thing on this screen is to go on.
+ * only watching — because the next thing on this screen is to go on. Once the
+ * day's share is done he sits down at the same star instead: the path is still
+ * open, and he is not asking for more. And after a few days away he is simply
+ * pleased you came back.
  */
-function Walker() {
+type WalkerMood = 'walking' | 'resting' | 'welcome';
+
+function Walker({ mood }: { mood: WalkerMood }) {
   const stillness = useReducedMotion();
+
+  if (mood === 'resting') return <Mascot pose="rest" size={56} eager />;
+  if (mood === 'welcome') return <Mascot pose="welcome" size={56} eager />;
+
   return (
     <motion.div
       animate={stillness ? undefined : { x: [0, 3, 0, -2, 0], rotate: [0, 2, 0, -2, 0] }}
       transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
     >
-      <Mascot pose="read" size={56} idle={false} />
+      <MascotFlap poses={['walk-1', 'walk-2']} every={300} bounce={2} size={56} eager />
     </motion.div>
   );
 }

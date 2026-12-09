@@ -7,6 +7,7 @@ import { CertificateView } from './CertificateView.tsx';
 import { GiveView } from './GiveView.tsx';
 import { GiftFace, ShareGift } from '../ui/GiftView.tsx';
 import { Khatam } from '../ui/Khatam.tsx';
+import { Mascot } from '../ui/Mascot.tsx';
 import { Screen } from '../ui/Screen.tsx';
 import { copy } from '../copy.ts';
 
@@ -64,6 +65,8 @@ export function Vault({ onBack }: { onBack: () => void }) {
         >
           ← {copy(language).back}
         </button>
+        {/* He hands it over: it was given, and it was not bought. */}
+        <Mascot pose="gift" size={88} className="mx-auto mb-3" eager />
         <GiftFace gift={open} words={taught} language={language} />
         <p className="mt-4 text-center font-display text-lg">{giftName(open.kind, language)}</p>
         <div className="mt-6">

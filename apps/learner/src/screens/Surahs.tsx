@@ -79,7 +79,7 @@ export function Surahs({ onBack }: { onBack: () => void }) {
         <p className="mt-10 text-center text-sm text-muted">…</p>
       ) : learned.length === 0 ? (
         <div className="mt-10 text-center" data-testid="surahs-empty">
-          <Mascot pose="sleep" size={92} className="mx-auto" />
+          <Mascot pose="rest" size={92} className="mx-auto" />
           <p className="mt-5 text-sm leading-relaxed text-muted">
             {bn
               ? 'এখনও কিছু শেখা হয়নি। প্রথম শব্দটিই অনেকগুলো সূরায় একসাথে আলো জ্বালাবে।'

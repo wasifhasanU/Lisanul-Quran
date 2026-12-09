@@ -7,6 +7,7 @@ import { placesInOrder } from '../domain/journey.ts';
 import { rootBook } from '../domain/roots.ts';
 import { useApp } from '../store/app.tsx';
 import { Khatam } from '../ui/Khatam.tsx';
+import { Mascot } from '../ui/Mascot.tsx';
 import { Screen } from '../ui/Screen.tsx';
 
 export function Profile({
@@ -67,6 +68,9 @@ export function Profile({
   return (
     <Screen>
       <h1 className="mb-5 text-xl font-bold">{language === 'bn' ? 'প্রোফাইল' : 'Profile'}</h1>
+
+      {/* He carries the streak's flag, whatever the number under it says. */}
+      <Mascot pose="streak-flag" size={104} className="mx-auto mb-4" eager />
 
       <div className="grid grid-cols-2 gap-3">
         {tiles.map(([label, value]) => (

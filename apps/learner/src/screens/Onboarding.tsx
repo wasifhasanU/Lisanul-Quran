@@ -24,7 +24,7 @@ export function Onboarding() {
   if (step === 'language') {
     return (
       <Screen center>
-        <Mascot pose="wave" size={120} className="mx-auto mb-2" />
+        <Mascot pose="wave" size={120} className="mx-auto mb-2" eager />
         <LanguageTitle selected={language} />
 
         <p className="mt-10 text-center text-base font-semibold">{copy(language).languagePrompt}</p>

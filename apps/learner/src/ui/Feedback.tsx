@@ -48,45 +48,49 @@ export function Feedback({ state, correction, language, xp, streak }: Props) {
             </motion.p>
           )}
 
-          <div
-            className={`relative overflow-hidden rounded-3xl px-5 pb-5 pt-6 text-center ${
-              state === 'right'
-                ? 'tone-dark khatam-dark border border-[color:var(--gold)]/40'
-                : 'tone-paper border border-line'
-            }`}
-          >
-            {/* Hudhud leans in over the top edge of the sheet. */}
-            <div className="pointer-events-none absolute -top-2 right-3">
+          {/* Hudhud leans in over the top edge of the sheet, which is why he
+              is outside it: the sheet clips what crosses its own corners, and
+              it would take his crest off. */}
+          <div className="relative">
+            <div className="pointer-events-none absolute -top-9 right-3 z-10">
               <Mascot
-                pose={state === 'right' ? 'cheer' : 'encourage'}
+                pose={state === 'right' ? 'celebrate' : 'encourage'}
                 size={64}
                 hop={state === 'right'}
               />
             </div>
 
-            {state === 'right' ? (
-              <>
-                <Burst stillness={Boolean(stillness)} />
-                <p className="font-display text-lg text-[color:var(--gold)]">
-                  {bn ? 'মাশাআল্লাহ, সঠিক!' : 'Mashallah, that’s right!'}
-                </p>
-                {xp !== undefined && (
-                  <p className="mt-1 text-xs text-muted">
-                    {bn ? `+${toBangla(xp)} এক্সপি` : `+${xp} XP`}
+            <div
+              className={`relative overflow-hidden rounded-3xl px-5 pb-5 pt-6 text-center ${
+                state === 'right'
+                  ? 'tone-dark khatam-dark border border-[color:var(--gold)]/40'
+                  : 'tone-paper border border-line'
+              }`}
+            >
+              {state === 'right' ? (
+                <>
+                  <Burst stillness={Boolean(stillness)} />
+                  <p className="font-display text-lg text-[color:var(--gold)]">
+                    {bn ? 'মাশাআল্লাহ, সঠিক!' : 'Mashallah, that’s right!'}
                   </p>
-                )}
-              </>
-            ) : (
-              <>
-                <p className="font-display text-base">{bn ? 'আবার দেখি' : 'Let’s look again'}</p>
-                {correction && (
-                  <p className="mt-2 text-sm text-ink/80">
-                    <span className="text-muted">{bn ? 'উত্তর' : 'Answer'}: </span>
-                    {correction}
-                  </p>
-                )}
-              </>
-            )}
+                  {xp !== undefined && (
+                    <p className="mt-1 text-xs text-muted">
+                      {bn ? `+${toBangla(xp)} এক্সপি` : `+${xp} XP`}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <>
+                  <p className="font-display text-base">{bn ? 'আবার দেখি' : 'Let’s look again'}</p>
+                  {correction && (
+                    <p className="mt-2 text-sm text-ink/80">
+                      <span className="text-muted">{bn ? 'উত্তর' : 'Answer'}: </span>
+                      {correction}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
           </div>
         </motion.div>
       )}

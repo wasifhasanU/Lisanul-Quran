@@ -1,10 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import type { RegionTheme } from '@lisanul/shared';
 import { digits } from '../copy.ts';
 import type { Language } from '../data/types.ts';
 import { Khatam } from './Khatam.tsx';
-import { Mascot } from './Mascot.tsx';
+import { Mascot, MascotFlap } from './Mascot.tsx';
+import { preloadMascot } from './mascot.ts';
 
 /**
  * Hudhud flies.
@@ -42,6 +43,17 @@ export function RegionFlight({ to, language, onDone }: FlightProps) {
     return () => clearTimeout(timer);
   }, [onDone, stillness]);
 
+  // The wings stop a moment before the arc does, so he comes down on his feet
+  // rather than beating them all the way into the ground.
+  const [down, setDown] = useState(false);
+  const landed = Boolean(stillness) || down;
+  useEffect(() => {
+    if (stillness) return;
+    preloadMascot('land', 96);
+    const timer = setTimeout(() => setDown(true), 4_300);
+    return () => clearTimeout(timer);
+  }, [stillness]);
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -63,8 +75,12 @@ export function RegionFlight({ to, language, onDone }: FlightProps) {
         transition={{ duration: 4.6, ease: 'easeInOut', times: [0, 0.6, 1] }}
         style={{ transform: 'translate(-50%, -50%)' }}
       >
-        <Wingbeat stillness={Boolean(stillness)}>
-          <Mascot pose="cheer" size={96} idle={false} />
+        <Wingbeat stillness={landed}>
+          {landed ? (
+            <Mascot pose="land" size={96} idle={false} eager />
+          ) : (
+            <MascotFlap poses={['fly-up', 'fly-down']} every={200} size={96} eager />
+          )}
         </Wingbeat>
       </motion.div>
 
@@ -213,7 +229,7 @@ export function CelebrationFlight() {
       data-testid="celebration-flight"
     >
       <Wingbeat stillness={false}>
-        <Mascot pose="celebrate" size={64} idle={false} />
+        <MascotFlap poses={['fly-up', 'fly-down']} every={200} size={64} />
       </Wingbeat>
     </motion.div>
   );

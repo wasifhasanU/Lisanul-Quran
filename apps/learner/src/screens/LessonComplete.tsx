@@ -76,7 +76,9 @@ export function LessonComplete({ score, earnedXp, given, met, onDone }: Props) {
       {perfect && <CelebrationFlight />}
       <div className="night-glow">
         <div className="khatam-dark flex min-h-dvh flex-col items-center justify-center px-5 py-10">
-          <Mascot pose="celebrate" size={120} className="mb-2" />
+          {/* Nothing missed is a bigger thing than a lesson done, and he
+              shows it. */}
+          <Mascot pose={perfect ? 'excited' : 'celebrate'} size={120} className="mb-2" eager />
 
           <motion.div
             initial={stillness ? false : { scale: 0.5, y: -24, opacity: 0 }}

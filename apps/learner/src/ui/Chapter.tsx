@@ -47,7 +47,8 @@ export function Chapter({
         {title || (bn ? 'এখনও লেখা হয়নি' : 'Not written yet')}
       </h1>
 
-      {night && <Mascot pose="wave" size={92} className="mx-auto mt-5" />}
+      {/* He brought the chapter, as he brought the letter to Sheba. */}
+      {night && <Mascot pose="letter" size={92} className="mx-auto mt-5" />}
 
       {unwrittenScene(chapter, language) ? (
         <p
