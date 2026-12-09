@@ -13,12 +13,7 @@ import { supabase } from '../supabase.ts';
 
 export type ContentKind = 'stories' | 'feeling_cards' | 'heroes' | 'chapters';
 
-export const CONTENT_KINDS: ContentKind[] = [
-  'stories',
-  'feeling_cards',
-  'heroes',
-  'chapters',
-];
+export const CONTENT_KINDS: ContentKind[] = ['stories', 'feeling_cards', 'heroes', 'chapters'];
 
 interface Common {
   id: string;
@@ -230,9 +225,7 @@ export async function loadContentComments(
     // PostgREST returns an embedded row as an array when it cannot prove the
     // relationship is to-one, so take either shape.
     const embedded = row.profiles as
-      | { display_name: string | null }
-      | Array<{ display_name: string | null }>
-      | null;
+      { display_name: string | null } | Array<{ display_name: string | null }> | null;
     const profile = Array.isArray(embedded) ? embedded[0] : embedded;
     return {
       id: row.id as string,
@@ -266,10 +259,7 @@ export async function addStoryAyah(
   if (error) throw new Error(error.message);
 }
 
-export async function saveStoryAyah(
-  id: string,
-  fields: Partial<PortalStoryAyah>,
-): Promise<void> {
+export async function saveStoryAyah(id: string, fields: Partial<PortalStoryAyah>): Promise<void> {
   const { error } = await supabase.from('story_ayahs').update(fields).eq('id', id);
   if (error) throw new Error(error.message);
 }

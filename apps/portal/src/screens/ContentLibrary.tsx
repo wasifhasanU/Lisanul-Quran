@@ -181,7 +181,10 @@ export function ContentLibrary({ kind }: { kind: ContentKind }) {
   );
 }
 
-export function statusLabel(status: ContentStatus, c: { draft: string; readyForReview: string; published: string }) {
+export function statusLabel(
+  status: ContentStatus,
+  c: { draft: string; readyForReview: string; published: string },
+) {
   if (status === 'published') return c.published;
   if (status === 'ready_for_review') return c.readyForReview;
   return c.draft;
@@ -203,12 +206,7 @@ export function StatusPill({ status }: { status: ContentStatus }) {
 }
 
 /** What a row is called on the shelf, in the language being used. */
-function headline(
-  kind: ContentKind,
-  row: ContentRow,
-  language: string,
-  untitled: string,
-): string {
+function headline(kind: ContentKind, row: ContentRow, language: string, untitled: string): string {
   const bn = language === 'bn';
   if (kind === 'stories') {
     const story = row as PortalStory;

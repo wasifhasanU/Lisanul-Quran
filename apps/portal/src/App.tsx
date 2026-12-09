@@ -139,8 +139,8 @@ function Portal() {
                   : id === 'stories'
                     ? t.content.stories
                     : id === 'feelings'
-                    ? t.content.feelingCards
-                    : t.content.heroes}
+                      ? t.content.feelingCards
+                      : t.content.heroes}
               </Tab>
             ))}
             {session.role === 'admin' && (

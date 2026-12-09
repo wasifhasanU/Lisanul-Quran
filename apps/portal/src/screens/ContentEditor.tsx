@@ -65,8 +65,14 @@ export function ContentEditor({
     void loadContentComments(kind, row.id)
       .then(setComments)
       .catch(() => setComments([]));
-    if (kind === 'feeling_cards') void loadFeelings().then(setFeelings).catch(() => setFeelings([]));
-    if (kind === 'stories') void loadRegionKeys().then(setRegions).catch(() => setRegions([]));
+    if (kind === 'feeling_cards')
+      void loadFeelings()
+        .then(setFeelings)
+        .catch(() => setFeelings([]));
+    if (kind === 'stories')
+      void loadRegionKeys()
+        .then(setRegions)
+        .catch(() => setRegions([]));
   }, [kind, row.id]);
 
   const value = (name: string): unknown =>
@@ -173,11 +179,7 @@ export function ContentEditor({
         ))}
 
         {kind === 'stories' && (
-          <StoryAyahs
-            story={row as PortalStory}
-            mayEdit={mayEdit}
-            onChanged={onSaved}
-          />
+          <StoryAyahs story={row as PortalStory} mayEdit={mayEdit} onChanged={onSaved} />
         )}
       </div>
 
@@ -471,9 +473,7 @@ function StoryAyahs({
               {mayEdit && (
                 <button
                   type="button"
-                  onClick={() =>
-                    void deleteStoryAyah(one.id).then(onChanged)
-                  }
+                  onClick={() => void deleteStoryAyah(one.id).then(onChanged)}
                   className="text-xs text-red-700"
                 >
                   {c.removeAyah}
