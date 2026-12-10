@@ -1,49 +1,35 @@
-import { PARTS, type PartName } from './parts.ts';
+import { HERO, PARTS, type Part, type PartName } from './parts.ts';
 
 /**
- * Where every piece of Hudhud sits, and what it turns about.
+ * Where every layer of Hudhud sits, and what it turns about.
  *
- * He is built once, in the three-quarter view facing right, matching the
- * second figure on the character sheet. Facing left is this same rig with
- * one horizontal flip around the middle — never a second set of drawings,
- * which would be two things to keep in step.
+ * There are no placements in here, and that is the point. Each layer was
+ * cut out of assets/hudhud/raw/hero.jpeg and remembers the box it came
+ * from, so putting him back together is just drawing each one where it
+ * was found. Standing still, the puppet is hero exactly - not a close
+ * assembly of his parts, the drawing itself, in pieces that can move.
  *
- * A joint is a point in the canvas, not in the piece: `pivot` is where the
- * piece is nailed to him, given in canvas units, and an animation turns the
- * piece about that nail. The head turns at the neck, the crest at its base,
- * a wing at the shoulder, a leg at the hip, the tail where it leaves him
- * and the beak at the face — so a nod is a nod and not a head sliding off.
+ * What is written here is only what the drawing cannot say: which layer
+ * goes in front of which, and where each one is nailed to him. A joint is
+ * a point on him rather than a point on a layer, given in hero's own
+ * pixels, and an animation turns the layer about that nail. The head
+ * turns at the neck, the crest at its base, a wing at the shoulder, a leg
+ * at the hip, the tail where it leaves him, the lower beak at its hinge -
+ * so a nod is a nod, and not a head sliding off.
  *
- * The canvas is 300 x 450 with his feet on the floor at y = 438 and the
- * crest clearing the top at y = 6. Everything is in those units, so one
- * number — the size he is drawn at — scales all of him.
+ * Facing left is this same rig under one horizontal flip. There is never
+ * a second set of drawings, which would be two things to keep in step.
  */
 
-export const CANVAS = { w: 300, h: 450 } as const;
+/** The part of hero worth showing: him, with a little air around him. */
+export const VIEW = { x: 384, y: 129, w: 1280, h: 1790 } as const;
 
 /** His feet, where a shadow goes and where a hop lands. */
-export const GROUND = 438;
-
-export interface Placed {
-  /** Which drawing. */
-  readonly part: PartName;
-  /** Top-left of the drawing, in canvas units. */
-  readonly x: number;
-  readonly y: number;
-  /** How much of the drawing's own size to use. */
-  readonly scale: number;
-  /** The joint, in canvas units. */
-  readonly pivot: readonly [number, number];
-  /** Turned this much before anything animates it. */
-  readonly rotate?: number;
-  /** Drawn mirrored, for the far side of a pair. */
-  readonly mirror?: boolean;
-  /** Dimmed, for a limb on the far side of him. */
-  readonly shade?: number;
-}
+export const GROUND = 1899;
 
 /** A joint's name, which is what an animation addresses. */
 export type Joint =
+  | 'crest'
   | 'tail'
   | 'wingFar'
   | 'wingNear'
@@ -51,63 +37,89 @@ export type Joint =
   | 'legNear'
   | 'body'
   | 'strap'
+  | 'bag'
   | 'head'
-  | 'crest'
-  | 'beak'
-  | 'bag';
+  | 'beakUpper'
+  | 'beakLower'
+  | 'browNear'
+  | 'browFar'
+  | 'eyeNear'
+  | 'eyeFar'
+  | 'pupilNear'
+  | 'pupilFar';
 
-export const RIG: Record<Joint, Placed> = {
-  tail: { part: 'tail', x: 0, y: 332, scale: 0.46, pivot: [88, 348], rotate: -6 },
-  wingFar: {
-    part: 'wing-far',
-    x: 182,
-    y: 244,
-    scale: 0.45,
-    pivot: [198, 258],
-    rotate: 34,
-    shade: 0.82,
-  },
-  legFar: { part: 'leg', x: 86, y: 360, scale: 0.72, pivot: [113, 368], shade: 0.86 },
-  legNear: { part: 'leg', x: 140, y: 360, scale: 0.72, pivot: [167, 368] },
-  body: { part: 'body', x: 66, y: 205, scale: 0.75, pivot: [158, 300] },
-  wingNear: { part: 'wing-near', x: 0, y: 262, scale: 0.52, pivot: [148, 272] },
-  strap: { part: 'strap', x: 139, y: 248, scale: 0.55, pivot: [225, 252] },
-  bag: { part: 'bag', x: 81, y: 331, scale: 0.55, pivot: [118, 338] },
-  head: { part: 'head', x: 76, y: 46, scale: 0.8, pivot: [160, 240] },
-  crest: { part: 'crest', x: 26, y: 2, scale: 0.78, pivot: [150, 150] },
-  beak: { part: 'beak-closed', x: 166, y: 184, scale: 0.77, pivot: [172, 200] },
+export interface Nailed {
+  /** Which layer. */
+  readonly part: PartName;
+  /** The joint it turns about, in hero's pixels. */
+  readonly pivot: readonly [number, number];
+}
+
+export const RIG: Record<Joint, Nailed> = {
+  crest: { part: 'crest', pivot: [820, 780] },
+  tail: { part: 'tail', pivot: [742, 1572] },
+  wingFar: { part: 'wing-far', pivot: [1332, 1178] },
+  wingNear: { part: 'wing-near', pivot: [892, 1192] },
+  legFar: { part: 'leg-far', pivot: [906, 1688] },
+  legNear: { part: 'leg-near', pivot: [1152, 1678] },
+  body: { part: 'body', pivot: [1000, 1400] },
+  strap: { part: 'strap', pivot: [1268, 1122] },
+  bag: { part: 'bag', pivot: [878, 1452] },
+  head: { part: 'head', pivot: [1000, 1128] },
+  beakUpper: { part: 'beak-upper', pivot: [1112, 928] },
+  beakLower: { part: 'beak-lower', pivot: [1114, 958] },
+  browNear: { part: 'brow-near', pivot: [991, 679] },
+  browFar: { part: 'brow-far', pivot: [1308, 678] },
+  eyeNear: { part: 'eye-near', pivot: [1018, 835] },
+  eyeFar: { part: 'eye-far', pivot: [1313, 807] },
+  pupilNear: { part: 'pupil-near', pivot: [1034, 840] },
+  pupilFar: { part: 'pupil-far', pivot: [1313, 805] },
 };
 
-/** Back to front. The order he is drawn in, and nothing else. */
+/**
+ * Back to front: the order he is drawn in, and nothing else.
+ *
+ * Taken from the drawing rather than invented, and it is not the order
+ * the parts would be listed in. The crest is in FRONT of the head - its
+ * fan is painted over the forehead and its feathers overlap the cheek -
+ * while the tail, the far wing and both legs are behind the body, which
+ * is why only the shanks show below it. The strap passes under the flap
+ * of the bag. The beak hangs off the front of the face, and the eyes sit
+ * over the root of the beak, which is how hero has them.
+ */
 export const ORDER: readonly Joint[] = [
-  'crest',
   'tail',
   'wingFar',
   'legFar',
   'legNear',
   'body',
+  'wingNear',
   'strap',
   'bag',
-  'wingNear',
   'head',
-  'beak',
+  'crest',
+  'beakLower',
+  'beakUpper',
+  'browNear',
+  'browFar',
+  'eyeFar',
+  'eyeNear',
+  'pupilFar',
+  'pupilNear',
 ];
 
-/**
- * The face, which is drawn rather than cut: it has to blink and look.
- *
- * Both eyes are on the side of his head we can see, which is how a face in
- * three-quarter is drawn — the far one pushed out towards the edge, smaller,
- * and sitting over the root of the beak. Measured off the character sheet.
- */
-export const FACE = {
-  near: { x: 149, y: 177, r: 20 },
-  far: { x: 220, y: 171, r: 13 },
-  /** How far a pupil may wander from the middle of its eye. */
-  roam: 5,
+/** The eyes, for the lids that are drawn rather than cut. */
+export const EYES = {
+  near: { x: 1018, y: 835, rx: 86, ry: 92 },
+  far: { x: 1313, y: 807, rx: 56, ry: 78 },
+  /** How far a pupil may wander from where it was drawn. */
+  roam: 16,
 } as const;
 
-export function partBox(placed: Placed): { w: number; h: number } {
-  const part = PARTS[placed.part];
-  return { w: part.w * placed.scale, h: part.h * placed.scale };
+/** The layer as the drawing had it: left, top, width, height, in hero. */
+export function boxOf(part: Part): { x: number; y: number; w: number; h: number } {
+  const [left, top, right, bottom] = part.at;
+  return { x: left, y: top, w: right - left, h: bottom - top };
 }
+
+export { HERO, PARTS };

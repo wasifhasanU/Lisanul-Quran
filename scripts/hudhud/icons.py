@@ -1,8 +1,9 @@
 """The app icons: Hudhud's head, on the app's own green.
 
-Taken from the three-quarter view on the character sheet rather than from
-the rig, because an icon is one still picture and the painting is the truer
-one — the rig exists to move, which an icon never does.
+Taken from hero.jpeg rather than from the rig, because an icon is one
+still picture and the painting is the truer one - the rig exists to move,
+which an icon never does. It is the same drawing the rig is cut from, so
+the icon and the bird on the path are the same bird.
 
 Two crops, not one. At 512 pixels the crest is the thing that says hoopoe,
 so the whole head goes in. At 16 pixels a crest is four grey smudges and
@@ -26,17 +27,19 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-SHEET = ROOT / "assets" / "hudhud" / "raw" / "Character sheet.jpeg"
+HERO = ROOT / "assets" / "hudhud" / "raw" / "hero.jpeg"
 OUT = ROOT / "apps" / "learner" / "public"
 
 # --night-deep, the green the app's dark side is built on.
 GREEN = (0x0F, 0x3D, 0x2E)
 
-# The three-quarter figure on the sheet, and the part of it each crop wants.
-# Measured from the sheet once; the sheet is the thing that would change.
-FIGURE = (523, 312, 1126, 1219)
-WHOLE_HEAD = (0.02, 0.0, 1.0, 0.60)
-JUST_FACE = (0.30, 0.26, 0.96, 0.58)
+# Him on the page, and the part of him each crop wants, as fractions of
+# that box. Measured off hero once; hero is the thing that would change.
+# The face crop is very nearly square on purpose: a wide crop in a square
+# icon is a small face with green above and below it.
+FIGURE = (404, 149, 1643, 1899)
+WHOLE_HEAD = (0.08, 0.0, 0.89, 0.57)
+JUST_FACE = (0.37, 0.2, 0.83, 0.527)
 
 # file name, pixels, which crop, and how much of the square he fills.
 ICONS = [
@@ -54,7 +57,7 @@ PAPER = 238
 
 
 def without_paper(rgb: np.ndarray) -> np.ndarray:
-    """Alpha for everything the white of the sheet cannot be flooded into."""
+    """Alpha for everything the white of the page cannot be flooded into."""
     tall, wide = rgb.shape[:2]
     pale = (rgb[:, :, 0] > PAPER) & (rgb[:, :, 1] > PAPER) & (rgb[:, :, 2] > PAPER)
     seen = np.zeros((tall, wide), bool)
@@ -81,7 +84,7 @@ def without_paper(rgb: np.ndarray) -> np.ndarray:
 
 
 def main() -> None:
-    with Image.open(SHEET) as sheet:
+    with Image.open(HERO) as sheet:
         figure = sheet.convert("RGB").crop(FIGURE)
     rgb = np.asarray(figure)
     cut = np.dstack([rgb, without_paper(rgb)])

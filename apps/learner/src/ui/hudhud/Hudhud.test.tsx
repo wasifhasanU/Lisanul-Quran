@@ -2,32 +2,59 @@ import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { ACTS, Hudhud } from './Hudhud.tsx';
 import { PARTS } from './parts.ts';
-import { CANVAS, ORDER, RIG, type Joint } from './rig.ts';
+import { HERO, ORDER, RIG, VIEW, type Joint } from './rig.ts';
 import { PROPS } from './props.tsx';
 import { lineCount, says } from './says.ts';
 
 describe('the parts he is cut from', () => {
-  it('has a drawing for every joint the rig places', () => {
+  it('has a layer for every joint the rig nails down', () => {
     for (const joint of Object.keys(RIG) as Joint[]) {
-      const placed = RIG[joint];
-      // The beak is swapped between two drawings, so both have to be there.
-      expect(PARTS[placed.part]).toBeDefined();
+      expect(PARTS[RIG[joint].part]).toBeDefined();
     }
-    expect(PARTS['beak-open']).toBeDefined();
-    expect(PARTS['beak-closed']).toBeDefined();
+  });
+
+  it('uses each layer once: nothing cut is left out, nothing drawn twice', () => {
+    const used = (Object.keys(RIG) as Joint[]).map((joint) => RIG[joint].part);
+    expect([...used].sort()).toEqual(Object.keys(PARTS).sort());
+  });
+
+  it('keeps every layer inside the drawing it was cut from', () => {
+    for (const part of Object.values(PARTS)) {
+      const [left, top, right, bottom] = part.at;
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(top).toBeGreaterThanOrEqual(0);
+      expect(right).toBeLessThanOrEqual(HERO);
+      expect(bottom).toBeLessThanOrEqual(HERO);
+      expect(right).toBeGreaterThan(left);
+      expect(bottom).toBeGreaterThan(top);
+    }
   });
 
   it('draws every joint exactly once', () => {
     expect([...ORDER].sort()).toEqual((Object.keys(RIG) as Joint[]).sort());
   });
 
-  it('nails every joint to a point on the canvas', () => {
+  it('nails every joint to a point on him, not off in the margin', () => {
     for (const joint of Object.keys(RIG) as Joint[]) {
       const [x, y] = RIG[joint].pivot;
-      expect(x).toBeGreaterThanOrEqual(0);
-      expect(x).toBeLessThanOrEqual(CANVAS.w);
-      expect(y).toBeGreaterThanOrEqual(0);
-      expect(y).toBeLessThanOrEqual(CANVAS.h);
+      expect(x).toBeGreaterThanOrEqual(VIEW.x);
+      expect(x).toBeLessThanOrEqual(VIEW.x + VIEW.w);
+      expect(y).toBeGreaterThanOrEqual(VIEW.y);
+      expect(y).toBeLessThanOrEqual(VIEW.y + VIEW.h);
+    }
+  });
+
+  it('nails each joint inside the layer it turns, give or take', () => {
+    // A pivot outside the layer it belongs to is how a head comes off: the
+    // piece swings about a point it is not attached to.
+    for (const joint of Object.keys(RIG) as Joint[]) {
+      const [x, y] = RIG[joint].pivot;
+      const [left, top, right, bottom] = PARTS[RIG[joint].part].at;
+      const slack = 70;
+      expect(x).toBeGreaterThanOrEqual(left - slack);
+      expect(x).toBeLessThanOrEqual(right + slack);
+      expect(y).toBeGreaterThanOrEqual(top - slack);
+      expect(y).toBeLessThanOrEqual(bottom + slack);
     }
   });
 
@@ -67,7 +94,9 @@ describe('Hudhud', () => {
 
   it('mirrors rather than keeping a second set of drawings', () => {
     const { container } = render(<Hudhud act="walk" facing="left" />);
-    const flipped = container.querySelector(`g[transform="translate(${CANVAS.w} 0) scale(-1 1)"]`);
+    const flipped = container.querySelector(
+      `g[transform="translate(${VIEW.x * 2 + VIEW.w} 0) scale(-1 1)"]`,
+    );
     expect(flipped).not.toBeNull();
   });
 

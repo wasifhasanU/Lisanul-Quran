@@ -1,10 +1,40 @@
-import { defineConfig } from 'vitest/config';
+import { createReadStream } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, type Plugin } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+/**
+ * The drawing Hudhud was cut out of, served while developing and never
+ * built. /?hudhud stands the puppet next to it to check that the two are
+ * the same picture, which needs hero on the page - but hero is a 900 KB
+ * jpeg of a bird nobody learning Arabic ever has to download. `apply:
+ * 'serve'` is what keeps it out: in a build this plugin does not run, so
+ * the file is neither copied nor referenced.
+ */
+function heroWhileDeveloping(): Plugin {
+  const hero = fileURLToPath(new URL('../../assets/hudhud/raw/hero.jpeg', import.meta.url));
+  return {
+    name: 'hudhud-hero',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/_hero.jpeg', (_request, reply) => {
+        reply.setHeader('Content-Type', 'image/jpeg');
+        createReadStream(hero)
+          .on('error', () => {
+            reply.statusCode = 404;
+            reply.end();
+          })
+          .pipe(reply);
+      });
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
+    heroWhileDeveloping(),
     react(),
     tailwindcss(),
     VitePWA({

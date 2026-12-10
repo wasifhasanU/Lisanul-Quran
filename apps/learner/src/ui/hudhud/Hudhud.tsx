@@ -1,24 +1,28 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import './hudhud.css';
 import { PARTS } from './parts.ts';
-import { CANVAS, FACE, ORDER, RIG, type Joint, type Placed } from './rig.ts';
+import { EYES, ORDER, RIG, VIEW, boxOf, type Joint } from './rig.ts';
 
 /**
- * Hudhud: one drawing, in pieces, that moves.
+ * Hudhud: one drawing, in layers, that moves.
  *
  * He used to be a folder of painted poses, one file per thing he could do,
- * and every new thing he might do meant another file to draw and another
- * megabyte to ship. He is a puppet now — thirteen flat shapes cut from the
- * parts sheet, nailed together at his joints, and turned by the stylesheet
- * next door. An act is a word, not an image.
+ * and every new thing he might do meant another drawing and another
+ * megabyte to ship. He is a puppet now - the layers of hero.jpeg, each
+ * nailed to him at a joint and turned by the stylesheet next door. An act
+ * is a word rather than an image.
+ *
+ * Every layer is drawn in the box it was cut from, so standing still he is
+ * hero exactly: the same shapes at the same sizes in the same places, with
+ * the same things in front of the same other things. Nothing here is
+ * positioned by eye, because nothing here is positioned at all.
  *
  * Everything that moves is a transform on a <g>, so the browser hands the
- * whole of him to the compositor and the page is never laid out again for a
- * flap of a wing. Nothing swaps a src, so there is nothing to blink.
+ * whole of him to the compositor and the page is never laid out again for
+ * a flap of a wing. Nothing swaps a src, so there is nothing to blink.
  *
- * The face is the one part not cut from the sheet, because it has to act:
- * the pupils follow what he is looking at and the lids come down to blink.
- * Both are drawn here from the rig's measurements.
+ * The lids are the one thing drawn rather than cut, because hero has his
+ * eyes open and there is no such thing as a cut-out of a blink.
  */
 
 export const ACTS = [
@@ -60,97 +64,82 @@ export interface HudhudProps {
   onClick?: () => void;
 }
 
-/** How tall he is on the canvas, against which `size` is set. */
-const RATIO = CANVAS.w / CANVAS.h;
+const RATIO = VIEW.w / VIEW.h;
 
 /** His own orange, for an eyelid: a lid is skin, not a grey bar. */
-const LID = '#F17A31';
+const LID = '#F27E36';
 
-function Piece({ joint, placed }: { joint: Joint; placed: Placed }) {
-  const part = PARTS[placed.part];
-  const [px, py] = placed.pivot;
-  const { x, y, scale, rotate = 0, mirror = false, shade } = placed;
+/** The joints that belong to the head and travel with it when it turns. */
+const OF_HEAD = new Set<Joint>([
+  'head',
+  'beakLower',
+  'beakUpper',
+  'browNear',
+  'browFar',
+  'eyeNear',
+  'eyeFar',
+  'pupilNear',
+  'pupilFar',
+]);
 
-  // The drawing is laid down at its own size and then put where it belongs;
-  // mirroring happens about its own middle so a mirrored part keeps its box.
-  const middle = (part.w * scale) / 2;
-  const inner = mirror
-    ? `translate(${x + middle} ${y}) scale(${-scale} ${scale}) translate(${-part.w / 2} 0)`
-    : `translate(${x} ${y}) scale(${scale})`;
+function Piece({ joint, children }: { joint: Joint; children?: React.ReactNode }) {
+  const nailed = RIG[joint];
+  const part = PARTS[nailed.part];
+  const box = boxOf(part);
+  const [px, py] = nailed.pivot;
 
+  // The layer is put back in the box it was cut from. The scale is only
+  // ever the traced drawing's own size against that box - it is not a
+  // choice, which is why he cannot drift out of proportion.
+  //
+  // Anything passed in rides inside the same joint and so moves with it:
+  // that is how the face hangs off the head. A nod has to take the eyes,
+  // the brows and the beak with it, and a head that left them behind
+  // would be a horror rather than a bird.
   return (
     <g className={`hud-joint hud-${joint}`} style={{ ['--pivot' as string]: `${px}px ${py}px` }}>
-      <g transform={rotate ? `rotate(${rotate} ${px} ${py})` : undefined}>
-        <g transform={inner} opacity={shade}>
-          {part.shapes.map((shape, at) => (
-            <path key={at} d={shape.d} fill={shape.fill} />
-          ))}
-        </g>
+      <g transform={`translate(${box.x} ${box.y}) scale(${box.w / part.w} ${box.h / part.h})`}>
+        {part.shapes.map((shape, at) => (
+          <path key={at} d={shape.d} fill={shape.fill} />
+        ))}
       </g>
+      {children}
     </g>
   );
 }
 
 /**
- * One eye: white, a pupil that wanders, a catchlight, and a lid that comes
- * down over all of it. The lid is clipped to the eye, so a blink is the lid
- * sliding rather than a shape appearing out of nowhere beside his face.
+ * A lid, clipped to its eye, so a blink is the lid coming down over the
+ * eye rather than an orange shape appearing beside his face.
  */
-function Eye({
+function Lid({
   at,
-  look,
   shut,
   id,
 }: {
-  at: { x: number; y: number; r: number };
-  look: readonly [number, number];
+  at: { x: number; y: number; rx: number; ry: number };
   shut: boolean;
   id: string;
 }) {
-  const tall = at.r * 1.16;
-  const pupil = at.r * 0.62;
   return (
     <g>
       <defs>
         <clipPath id={id}>
-          <ellipse cx={at.x} cy={at.y} rx={at.r} ry={tall} />
+          <ellipse cx={at.x} cy={at.y} rx={at.rx + 2} ry={at.ry + 2} />
         </clipPath>
       </defs>
-      <g clipPath={`url(#${id})`}>
-        <ellipse cx={at.x} cy={at.y} rx={at.r} ry={tall} fill="#F9F7F4" />
-        <g
-          className="hud-pupil"
-          style={{
-            transform: `translate(${look[0] * FACE.roam}px, ${look[1] * FACE.roam}px)`,
-          }}
-        >
-          <ellipse cx={at.x} cy={at.y} rx={pupil} ry={pupil * 1.1} fill="#17243A" />
-          <circle
-            cx={at.x - pupil * 0.34}
-            cy={at.y - pupil * 0.44}
-            r={pupil * 0.3}
-            fill="#F9F7F4"
-          />
-        </g>
-        <rect
-          className="hud-lid"
-          x={at.x - at.r - 1}
-          y={at.y - tall - 1}
-          width={at.r * 2 + 2}
-          height={tall * 2 + 2}
-          fill={LID}
-          style={{ transform: `scaleY(${shut ? 1 : 0})` }}
-        />
-      </g>
-      <ellipse
-        cx={at.x}
-        cy={at.y}
-        rx={at.r}
-        ry={tall}
-        fill="none"
-        stroke="#1C1C1C"
-        strokeWidth={1.6}
-        strokeOpacity={0.22}
+      <rect
+        className="hud-lid"
+        clipPath={`url(#${id})`}
+        x={at.x - at.rx - 3}
+        y={at.y - at.ry - 3}
+        width={at.rx * 2 + 6}
+        height={at.ry * 2 + 6}
+        fill={LID}
+        style={{
+          transform: `scaleY(${shut ? 1 : 0})`,
+          transformOrigin: `${at.x}px ${at.y - at.ry}px`,
+        }}
       />
     </g>
   );
@@ -171,9 +160,9 @@ export function Hudhud({
   const blinking = act !== 'fly';
   const timer = useRef<number | undefined>(undefined);
 
-  // Blinks are not on a beat. A bird that blinks every three seconds on the
-  // dot reads as a machine, so the wait is random and now and then he does
-  // it twice.
+  // Blinks are not on a beat. A bird that blinks every three seconds on
+  // the dot reads as a machine, so the wait is random and now and then he
+  // does it twice.
   useEffect(() => {
     if (!blinking) return;
     let alive = true;
@@ -195,34 +184,11 @@ export function Hudhud({
     };
   }, [blinking]);
 
-  // The beak is the one piece that is swapped rather than turned: an open
-  // beak is a different shape, not the same shape rotated. While he talks
-  // it keeps time; otherwise it is whatever the act asks for.
-  const [mouth, setMouth] = useState(false);
-  const talking = act === 'talk';
-  useEffect(() => {
-    if (!talking) return;
-    const beat = window.setInterval(() => setMouth((shown) => !shown), 150);
-    return () => window.clearInterval(beat);
-  }, [talking]);
-
-  // The beat is left where it stopped rather than reset when he stops
-  // talking: nothing reads it then, and an effect that reset it would be an
-  // effect undoing the work of the one above it.
-  const open = talking ? mouth : act === 'celebrate';
-  const pieces = useMemo(
-    () =>
-      ORDER.map((joint) => {
-        const placed = RIG[joint];
-        if (joint !== 'beak') return { joint, placed };
-        return { joint, placed: { ...placed, part: open ? 'beak-open' : 'beak-closed' } as Placed };
-      }),
-    [open],
-  );
+  const roam = `translate(${look[0] * EYES.roam}px, ${look[1] * EYES.roam}px)`;
 
   const body = (
     <svg
-      viewBox={`0 0 ${CANVAS.w} ${CANVAS.h}`}
+      viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`}
       width={size * RATIO}
       height={size}
       data-act={act}
@@ -233,33 +199,48 @@ export function Hudhud({
       className={`select-none ${className}`}
       style={{ overflow: 'visible' }}
     >
-      <g transform={facing === 'left' ? `translate(${CANVAS.w} 0) scale(-1 1)` : undefined}>
-        {/* The ruffle and the look-around ride on top of the breathing, so
-            each gets its own wrapper rather than fighting for one. */}
-        <g
-          className="hud-crest-ruffle"
-          style={{ transformBox: 'view-box', transformOrigin: '150px 142px' }}
-        >
-          <Piece joint="crest" placed={RIG.crest} />
-        </g>
-        {pieces
-          .filter(({ joint }) => joint !== 'crest' && joint !== 'head' && joint !== 'beak')
-          .map(({ joint, placed }) => (
-            <Piece key={joint} joint={joint} placed={placed} />
-          ))}
+      <g
+        transform={
+          facing === 'left' ? `translate(${VIEW.x * 2 + VIEW.w} 0) scale(-1 1)` : undefined
+        }
+      >
+        {ORDER.filter((joint) => joint !== 'crest' && !OF_HEAD.has(joint)).map((joint) => (
+          <Piece key={joint} joint={joint} />
+        ))}
         <g
           className="hud-head-look"
-          style={{ transformBox: 'view-box', transformOrigin: '174px 222px' }}
+          style={{ transformBox: 'view-box', transformOrigin: '1000px 1128px' }}
         >
-          <Piece joint="head" placed={RIG.head} />
-          <Piece
-            joint="beak"
-            placed={pieces.find((piece) => piece.joint === 'beak')?.placed ?? RIG.beak}
-          />
-          <Eye at={FACE.far} look={look} shut={shut} id={`${id}-far`} />
-          <Eye at={FACE.near} look={look} shut={shut} id={`${id}-near`} />
+          <Piece joint="head">
+            <Piece joint="beakLower" />
+            <Piece joint="beakUpper" />
+            <Piece joint="browNear" />
+            <Piece joint="browFar" />
+            <Piece joint="eyeFar" />
+            <Piece joint="eyeNear" />
+            {/* The pupils are cut layers like any other, so they travel
+                without being redrawn; only where they travel to is code. */}
+            <g className="hud-pupil" style={{ transform: roam }}>
+              <Piece joint="pupilFar" />
+              <Piece joint="pupilNear" />
+            </g>
+            <Lid at={EYES.far} shut={shut} id={`${id}-far`} />
+            <Lid at={EYES.near} shut={shut} id={`${id}-near`} />
+          </Piece>
+          {/* The crest comes last of the head's own pieces because hero
+              paints it over the forehead, not behind it - and it sits
+              inside the head so that a nod takes it along. The ruffle
+              rides on top of whatever the act is already doing, so each
+              gets a wrapper rather than the two fighting over one
+              transform. */}
+          <g
+            className="hud-crest-ruffle"
+            style={{ transformBox: 'view-box', transformOrigin: '820px 780px' }}
+          >
+            <Piece joint="crest" />
+          </g>
         </g>
-        {prop && <g transform={`translate(${CANVAS.w * 0.13} ${CANVAS.h * 0.58})`}>{prop}</g>}
+        {prop && <g transform="translate(430 1240) scale(3.4)">{prop}</g>}
       </g>
     </svg>
   );

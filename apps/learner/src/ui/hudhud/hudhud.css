@@ -51,8 +51,7 @@
 [data-act='idle'] .hud-body {
   animation: hud-breathe 3.6s ease-in-out infinite;
 }
-[data-act='idle'] .hud-head,
-[data-act='idle'] .hud-beak {
+[data-act='idle'] .hud-head {
   animation: hud-breathe-head 3.6s ease-in-out infinite;
 }
 [data-act='idle'] .hud-crest {
@@ -185,7 +184,6 @@
   animation: hud-bob 0.62s ease-in-out infinite;
 }
 [data-act='walk'] .hud-head,
-[data-act='walk'] .hud-beak,
 [data-act='walk'] .hud-crest {
   animation: hud-bob-head 0.62s ease-in-out infinite;
 }
@@ -254,7 +252,6 @@
 [data-act='fly'] .hud-body,
 [data-act='fly'] .hud-bag,
 [data-act='fly'] .hud-head,
-[data-act='fly'] .hud-beak,
 [data-act='fly'] .hud-crest,
 [data-act='fly'] .hud-tail {
   animation: hud-hover 0.52s ease-in-out infinite;
@@ -401,12 +398,11 @@
 [data-act='land'] .hud-body,
 [data-act='land'] .hud-bag,
 [data-act='land'] .hud-head,
-[data-act='land'] .hud-beak,
 [data-act='land'] .hud-crest {
   animation: hud-settle 0.78s ease-out;
 }
 
-/* ---- talk: the head keeps time; the beak is swapped in code ------------ */
+/* ---- talk: the head keeps time and the lower beak works ---------------- */
 
 @keyframes hud-talk-head {
   0%,
@@ -419,12 +415,28 @@
 }
 
 [data-act='talk'] .hud-head,
-[data-act='talk'] .hud-beak,
 [data-act='talk'] .hud-crest {
   animation: hud-talk-head 0.42s ease-in-out infinite;
 }
 [data-act='talk'] .hud-body {
   animation: hud-breathe 3.6s ease-in-out infinite;
+}
+
+/* hero drew him mid-sentence, with his beak open, so talking is the lower
+   half swinging shut and open again about its hinge. Nothing is swapped:
+   an open beak and a closed one are the same two pieces at two angles. */
+@keyframes hud-chatter {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-13deg);
+  }
+}
+
+[data-act='talk'] .hud-beakLower {
+  animation: hud-chatter 0.3s ease-in-out infinite;
 }
 
 /* ---- celebrate: up, wings high, crest flared --------------------------- */
@@ -493,7 +505,6 @@
 [data-act='celebrate'] .hud-body,
 [data-act='celebrate'] .hud-bag,
 [data-act='celebrate'] .hud-head,
-[data-act='celebrate'] .hud-beak,
 [data-act='celebrate'] .hud-tail,
 [data-act='celebrate'] .hud-legNear,
 [data-act='celebrate'] .hud-legFar {
@@ -540,7 +551,6 @@
 }
 
 [data-act='encourage'] .hud-head,
-[data-act='encourage'] .hud-beak,
 [data-act='encourage'] .hud-crest {
   animation: hud-nod 1.5s ease-in-out infinite;
 }
@@ -574,7 +584,6 @@
 }
 
 [data-act='think'] .hud-head,
-[data-act='think'] .hud-beak,
 [data-act='think'] .hud-crest {
   animation: hud-tilt 3s ease-in-out infinite;
 }
@@ -607,7 +616,6 @@
   animation: hud-breathe 3.6s ease-in-out infinite;
 }
 [data-act='wave'] .hud-head,
-[data-act='wave'] .hud-beak,
 [data-act='wave'] .hud-crest {
   animation: hud-breathe-head 3.6s ease-in-out infinite;
 }
