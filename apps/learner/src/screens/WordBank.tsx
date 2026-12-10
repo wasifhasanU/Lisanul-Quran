@@ -1,9 +1,9 @@
+import { Hudhud } from '../ui/hudhud/Hudhud.tsx';
 import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { copy } from '../copy.ts';
 import { meaningIn, type LearnerWord } from '../data/types.ts';
 import { useApp } from '../store/app.tsx';
-import { Mascot } from '../ui/Mascot.tsx';
 import { Screen } from '../ui/Screen.tsx';
 import { StrengthBar } from '../ui/StrengthBar.tsx';
 import { WordCard } from '../ui/WordCard.tsx';
@@ -48,7 +48,7 @@ export function WordBank() {
 
       {learned.length === 0 && (
         <div className="mt-10 text-center">
-          <Mascot pose="rest" size={96} className="mx-auto mb-3" />
+          <Hudhud act="idle" size={96} className="mx-auto mb-3" />
           <p className="font-display text-base">{copy(language).emptyBankTitle}</p>
           <p className="mx-auto mt-2 max-w-xs text-sm text-muted">{copy(language).emptyBankBody}</p>
         </div>

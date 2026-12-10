@@ -1,10 +1,10 @@
+import { Hudhud } from '../ui/hudhud/Hudhud.tsx';
 import { motion, useReducedMotion } from 'motion/react';
 import { journeyByNumber, journeyName } from '@lisanul/shared/regions';
 import { digits } from '../copy.ts';
 import type { Language } from '../data/types.ts';
 import type { RegionPlan } from '../domain/journey.ts';
 import { Khatam, Tick } from '../ui/Khatam.tsx';
-import { Mascot } from '../ui/Mascot.tsx';
 
 /**
  * The end of a journey.
@@ -43,7 +43,7 @@ export function JourneyComplete({ journey, places, language, onDone }: Props) {
       <div className="night-glow">
         <div className="khatam-dark mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-center px-6 py-12 text-center">
           {/* He flew home with the news. */}
-          <Mascot pose="excited" size={132} eager />
+          <Hudhud act="celebrate" size={132} />
 
           <motion.div
             initial={stillness ? false : { scale: 0.6, opacity: 0 }}

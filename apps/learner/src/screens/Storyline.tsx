@@ -1,3 +1,4 @@
+import { Hudhud } from '../ui/hudhud/Hudhud.tsx';
 import { useMemo, useState } from 'react';
 import type { PublishedChapter } from '@lisanul/shared';
 import { copy, digits } from '../copy.ts';
@@ -5,7 +6,6 @@ import { planJourney } from '../domain/journey.ts';
 import { journeyFinished, shelveChapters } from '../domain/storyline.ts';
 import { useApp } from '../store/app.tsx';
 import { Chapter } from '../ui/Chapter.tsx';
-import { Mascot } from '../ui/Mascot.tsx';
 import { Screen } from '../ui/Screen.tsx';
 
 /**
@@ -73,7 +73,7 @@ export function Storyline({ onBack }: { onBack: () => void }) {
 
       {shelf.length === 0 ? (
         <div className="mt-10 text-center" data-testid="storyline-empty">
-          <Mascot pose="think" size={92} className="mx-auto" />
+          <Hudhud act="think" size={92} className="mx-auto" />
           <p className="mt-5 text-sm leading-relaxed text-muted">
             {bn
               ? 'গল্পটি এখনও লেখা হচ্ছে। লেখা হলে অধ্যায়গুলো এখানে আসবে।'

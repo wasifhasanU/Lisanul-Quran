@@ -4,8 +4,7 @@ import type { RegionTheme } from '@lisanul/shared';
 import { digits } from '../copy.ts';
 import type { Language } from '../data/types.ts';
 import { Khatam } from './Khatam.tsx';
-import { Mascot, MascotFlap } from './Mascot.tsx';
-import { preloadMascot } from './mascot.ts';
+import { Hudhud } from './hudhud/Hudhud.tsx';
 
 /**
  * Hudhud flies.
@@ -49,7 +48,6 @@ export function RegionFlight({ to, language, onDone }: FlightProps) {
   const landed = Boolean(stillness) || down;
   useEffect(() => {
     if (stillness) return;
-    preloadMascot('land', 96);
     const timer = setTimeout(() => setDown(true), 4_300);
     return () => clearTimeout(timer);
   }, [stillness]);
@@ -76,11 +74,7 @@ export function RegionFlight({ to, language, onDone }: FlightProps) {
         style={{ transform: 'translate(-50%, -50%)' }}
       >
         <Wingbeat stillness={landed}>
-          {landed ? (
-            <Mascot pose="land" size={96} idle={false} eager />
-          ) : (
-            <MascotFlap poses={['fly-up', 'fly-down']} every={200} size={96} eager />
-          )}
+          <Hudhud act={landed ? 'land' : 'fly'} size={104} />
         </Wingbeat>
       </motion.div>
 
@@ -229,7 +223,7 @@ export function CelebrationFlight() {
       data-testid="celebration-flight"
     >
       <Wingbeat stillness={false}>
-        <MascotFlap poses={['fly-up', 'fly-down']} every={200} size={64} />
+        <Hudhud act="fly" size={72} />
       </Wingbeat>
     </motion.div>
   );

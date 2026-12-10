@@ -1,3 +1,4 @@
+import { Hudhud } from '../ui/hudhud/Hudhud.tsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -23,8 +24,6 @@ import { useApp } from '../store/app.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Feedback, FeedbackShell } from '../ui/Feedback.tsx';
 import { isBackSwipe } from '../ui/gestures.ts';
-import { Mascot } from '../ui/Mascot.tsx';
-import { preloadMascot } from '../ui/mascot.ts';
 import { Screen } from '../ui/Screen.tsx';
 import { WordCard } from '../ui/WordCard.tsx';
 import { ChooseArabic, ChooseMeaning } from './exercises/Choice.tsx';
@@ -94,10 +93,7 @@ export function Lesson({ lessonId, words, review = false, onFinish, onQuit }: Pr
   // lesson is about to be one or the other. Fetching them now means the
   // moment an answer lands is not spent waiting for a picture of a bird.
   useEffect(() => {
-    preloadMascot('celebrate', 64);
-    preloadMascot('encourage', 64);
     // And the one at the end of it, which is the same file at either size.
-    preloadMascot('excited', 120);
   }, []);
 
   const settle = useCallback(
@@ -270,7 +266,7 @@ export function Lesson({ lessonId, words, review = false, onFinish, onQuit }: Pr
                 </div>
                 {/* He points at it, so there is no doubt what the new
                     word is. */}
-                <Mascot pose="point-down" size={72} className="mx-auto mb-1" />
+                <Hudhud act="encourage" size={72} className="mx-auto mb-1" />
                 <WordCard
                   word={step.word}
                   language={language}

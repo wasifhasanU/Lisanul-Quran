@@ -1,3 +1,5 @@
+import { Hudhud } from '../ui/hudhud/Hudhud.tsx';
+import { PROPS } from '../ui/hudhud/props.tsx';
 import { motion } from 'motion/react';
 import { digits } from '../copy.ts';
 import { computeCoverage, TOTAL_QURAN_SEGMENTS } from '../domain/coverage.ts';
@@ -7,7 +9,6 @@ import { placesInOrder } from '../domain/journey.ts';
 import { rootBook } from '../domain/roots.ts';
 import { useApp } from '../store/app.tsx';
 import { Khatam } from '../ui/Khatam.tsx';
-import { Mascot } from '../ui/Mascot.tsx';
 import { Screen } from '../ui/Screen.tsx';
 
 export function Profile({
@@ -70,7 +71,7 @@ export function Profile({
       <h1 className="mb-5 text-xl font-bold">{language === 'bn' ? 'প্রোফাইল' : 'Profile'}</h1>
 
       {/* He carries the streak's flag, whatever the number under it says. */}
-      <Mascot pose="streak-flag" size={104} className="mx-auto mb-4" eager />
+      <Hudhud act="idle" prop={PROPS.flag} size={104} className="mx-auto mb-4" />
 
       <div className="grid grid-cols-2 gap-3">
         {tiles.map(([label, value]) => (

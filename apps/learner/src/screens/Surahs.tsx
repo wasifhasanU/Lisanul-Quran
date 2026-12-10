@@ -1,3 +1,4 @@
+import { Hudhud } from '../ui/hudhud/Hudhud.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { copy, digits } from '../copy.ts';
@@ -10,7 +11,6 @@ import {
   type SurahLight,
 } from '../domain/surahs.ts';
 import { useApp } from '../store/app.tsx';
-import { Mascot } from '../ui/Mascot.tsx';
 import { Screen } from '../ui/Screen.tsx';
 import type { Surah } from '@lisanul/shared';
 import type { Language } from '../data/types.ts';
@@ -79,7 +79,7 @@ export function Surahs({ onBack }: { onBack: () => void }) {
         <p className="mt-10 text-center text-sm text-muted">…</p>
       ) : learned.length === 0 ? (
         <div className="mt-10 text-center" data-testid="surahs-empty">
-          <Mascot pose="rest" size={92} className="mx-auto" />
+          <Hudhud act="idle" size={92} className="mx-auto" />
           <p className="mt-5 text-sm leading-relaxed text-muted">
             {bn
               ? 'এখনও কিছু শেখা হয়নি। প্রথম শব্দটিই অনেকগুলো সূরায় একসাথে আলো জ্বালাবে।'

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { copy, digits } from '../copy.ts';
 import {
@@ -26,7 +26,10 @@ import { isDue } from '../domain/srs.ts';
 import type { LearnerWord, Language } from '../data/types.ts';
 import { useApp } from '../store/app.tsx';
 import { Khatam, Tick } from '../ui/Khatam.tsx';
-import { Mascot, MascotFlap } from '../ui/Mascot.tsx';
+import { Bubble } from '../ui/hudhud/Bubble.tsx';
+import { PROPS } from '../ui/hudhud/props.tsx';
+import { Hudhud, type Act } from '../ui/hudhud/Hudhud.tsx';
+import { says, type Occasion } from '../ui/hudhud/says.ts';
 
 /**
  * The journey.
@@ -160,7 +163,7 @@ export function Home({ onStartLesson, onReview, onJar }: Props) {
 
             {journey.length === 0 && (
               <div className="rounded-3xl border border-line bg-raised/50 px-5 py-10 text-center">
-                <Mascot pose="rest" size={96} className="mx-auto mb-4" eager />
+                <Hudhud act="idle" size={96} className="mx-auto mb-4" />
                 <p className="font-display text-base">{t.noWordsTitle}</p>
                 <p className="mx-auto mt-2 max-w-xs text-sm text-muted">{t.noWordsBody}</p>
               </div>
@@ -292,7 +295,7 @@ function Restore({
     >
       <div className="flex items-start gap-4">
         {/* The feather is his to give, and it is already in his hand. */}
-        <Mascot pose="feather" size={56} className="-mt-2 shrink-0" eager />
+        <Hudhud act="idle" prop={PROPS.feather} size={56} className="-mt-2 shrink-0" />
         <div className="flex-1">
           <p className="font-display text-base">
             {bn ? `${days} দিনের ধারাটি অপেক্ষা করছে` : `Your ${days}-day streak is waiting`}
@@ -469,6 +472,22 @@ function Trail({
   const stillness = useReducedMotion();
   const lessons = region.lessons;
   const hasCurrent = lessons.some((lesson) => lesson.state === 'current');
+
+  // What he is saying, if anything. One line at a time, gone on its own:
+  // nothing here is a dialog and nothing here waits for an answer.
+  const [said, setSaid] = useState<string | null>(null);
+  const turn = useRef(0);
+  const hush = useRef<number | undefined>(undefined);
+  const speak = useCallback(
+    (occasion: Occasion) => {
+      turn.current += 1;
+      setSaid(says(occasion, language, { region: region.key, turn: turn.current }));
+      window.clearTimeout(hush.current);
+      hush.current = window.setTimeout(() => setSaid(null), 3400);
+    },
+    [language, region.key],
+  );
+  useEffect(() => () => window.clearTimeout(hush.current), []);
   // Room under the last star for the card beside the current lesson.
   const height = lessons.length * ROW + (hasCurrent ? 56 : 8);
   const centre = 150;
@@ -480,8 +499,39 @@ function Trail({
   const doneUpTo = lessons.findIndex((lesson) => lesson.state !== 'done');
   const solidUntil = doneUpTo === -1 ? lessons.length : doneUpTo;
 
+  // Hudhud goes to the next star rather than appearing at it. When the
+  // lesson he is standing on changes, he is put back where he was and hops
+  // across, so finishing one and starting the next is one movement along
+  // the path instead of a cut.
+  const box = useRef<HTMLDivElement | null>(null);
+  const standingAt = lessons.findIndex((lesson) => lesson.state === 'current');
+  const wasAt = useRef<number | null>(null);
+  const [hop, setHop] = useState<{ dx: number; dy: number; run: number } | null>(null);
+  const hops = useRef(0);
+
+  useEffect(() => {
+    const before = wasAt.current;
+    wasAt.current = standingAt;
+    if (before === null || before === standingAt || before < 0 || standingAt < 0) return;
+    if (stillness) {
+      speak('arrive');
+      return;
+    }
+    // SWING is in the trail's own 300 units; the column it is drawn in is
+    // whatever the screen gives, so the sideways part of the hop has to be
+    // measured rather than assumed. The drop is already in pixels.
+    const wide = box.current?.clientWidth ?? 300;
+    const across = SWING[before % SWING.length]! - SWING[standingAt % SWING.length]!;
+    hops.current += 1;
+    setHop({
+      dx: (across * wide) / 300,
+      dy: (before - standingAt) * ROW,
+      run: hops.current,
+    });
+  }, [standingAt, stillness, speak]);
+
   return (
-    <div className="relative mb-2" style={{ height }}>
+    <div className="relative mb-2" ref={box} style={{ height }}>
       <svg
         viewBox={`0 0 300 ${height}`}
         width="100%"
@@ -545,12 +595,21 @@ function Trail({
             >
               <motion.button
                 type="button"
-                disabled={lesson.state === 'locked'}
-                onClick={() => onStartLesson(lesson.lessonId, lesson.words)}
+                // A locked star is not dead: tapping it gets an answer from
+                // Hudhud rather than nothing at all, which is the difference
+                // between a path with a gate on it and a path that is broken.
+                aria-disabled={lesson.state === 'locked' || undefined}
+                onClick={() => {
+                  if (lesson.state === 'locked') {
+                    speak('locked');
+                    return;
+                  }
+                  onStartLesson(lesson.lessonId, lesson.words);
+                }}
                 data-testid={`lesson-${lesson.lessonId}`}
                 data-state={lesson.state}
-                whileTap={lesson.state === 'locked' || stillness ? undefined : { scale: 0.95 }}
-                className="relative grid place-items-center disabled:cursor-default"
+                whileTap={stillness ? undefined : { scale: 0.95 }}
+                className="relative grid place-items-center"
                 aria-label={`${language === 'bn' ? 'পাঠ' : 'Lesson'} ${number}`}
               >
                 {lesson.state === 'current' && !stillness && (
@@ -646,10 +705,20 @@ function Trail({
                   </button>
                 </motion.div>
 
-                {/* Hudhud walks the path, and is standing at this lesson —
-                    on the far side of the star from the card. */}
-                <div
+                {/* Hudhud is standing at this lesson, on the far side of
+                    the star from the card — and he got here by hopping from
+                    the last one rather than appearing. */}
+                <motion.div
+                  key={hop ? `hop-${hop.run}` : 'stood'}
                   className="absolute"
+                  initial={hop ? { x: hop.dx, y: hop.dy } : false}
+                  animate={{ x: 0, y: 0 }}
+                  transition={{ duration: 0.72, ease: [0.3, 0.9, 0.4, 1] }}
+                  onAnimationComplete={() => {
+                    if (!hop) return;
+                    setHop(null);
+                    speak('arrive');
+                  }}
                   style={
                     cardAt
                       ? { left: `calc(${(spot.x / 300) * 100}% + 2.9rem)`, top: spot.y - 46 }
@@ -659,8 +728,20 @@ function Trail({
                         }
                   }
                 >
-                  <Walker mood={mood} />
-                </div>
+                  <div className="relative">
+                    {/* He stands on the far side of the star from the card,
+                        so the bubble opens back towards the middle of the
+                        screen or it hangs off the edge of a phone. */}
+                    <Bubble say={said} side={cardAt ? 'left' : 'right'} />
+                    <Walker
+                      mood={mood}
+                      travelling={Boolean(hop)}
+                      facing={cardAt ? 'right' : 'left'}
+                      onPoke={() => speak('poke')}
+                      language={language}
+                    />
+                  </div>
+                </motion.div>
               </>
             )}
           </Fragment>
@@ -681,41 +762,52 @@ function Trail({
  */
 type WalkerMood = 'walking' | 'resting' | 'welcome';
 
-function Walker({ mood }: { mood: WalkerMood }) {
+function Walker({
+  mood,
+  travelling,
+  facing,
+  onPoke,
+  language,
+}: {
+  mood: WalkerMood;
+  /** Mid-hop, on his way to the next star. */
+  travelling: boolean;
+  facing: 'left' | 'right';
+  onPoke: () => void;
+  language: Language;
+}) {
   const stillness = useReducedMotion();
+  // Tapped, he does a little turn and then goes back to whatever he was
+  // doing. The timer is cleared on the way out so a tap on the last star
+  // before a screen change cannot set state on a walker that has gone.
+  const [pleased, setPleased] = useState(false);
+  const settle = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(settle.current), []);
 
-  const bird =
-    mood === 'resting' ? (
-      <Mascot pose="rest" size={WALKER} eager />
-    ) : mood === 'welcome' ? (
-      <Mascot pose="welcome" size={WALKER} eager />
-    ) : (
-      <motion.div
-        animate={stillness ? undefined : { x: [0, 3, 0, -2, 0], rotate: [0, 2, 0, -2, 0] }}
-        transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
-      >
-        <MascotFlap poses={['walk-1', 'walk-2']} every={300} bounce={2} size={WALKER} eager />
-      </motion.div>
-    );
+  const act: Act = travelling
+    ? 'hop'
+    : pleased
+      ? 'celebrate'
+      : mood === 'resting'
+        ? 'idle'
+        : mood === 'welcome'
+          ? 'wave'
+          : 'walk';
 
-  // The ground shadow is a sibling rather than a filter on the bird: a
-  // drop-shadow would follow him up as he bounces, and a shadow that leaves
-  // the ground is a bird lit from underneath. This one stays put.
   return (
-    <div className="relative" style={{ width: WALKER, height: WALKER }}>
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 -translate-x-1/2 rounded-[50%]"
-        style={{
-          bottom: 2,
-          width: WALKER * 0.52,
-          height: WALKER * 0.14,
-          background:
-            'radial-gradient(50% 50% at 50% 50%, rgba(6,20,15,0.42) 0%, rgba(6,20,15,0) 72%)',
-        }}
-      />
-      {bird}
-    </div>
+    <Hudhud
+      act={act}
+      size={WALKER}
+      facing={facing}
+      label={language === 'bn' ? 'হুদহুদ' : 'Hudhud'}
+      onClick={() => {
+        onPoke();
+        if (stillness) return;
+        setPleased(true);
+        window.clearTimeout(settle.current);
+        settle.current = window.setTimeout(() => setPleased(false), 1100);
+      }}
+    />
   );
 }
 

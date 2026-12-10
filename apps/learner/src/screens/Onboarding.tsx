@@ -1,3 +1,4 @@
+import { Hudhud } from '../ui/hudhud/Hudhud.tsx';
 import { useState } from 'react';
 import { motion } from 'motion/react';
 import { APP_NAME, copy } from '../copy.ts';
@@ -5,7 +6,6 @@ import { DAILY_GOALS, type DailyGoalMinutes } from '../domain/xp.ts';
 import type { Language } from '../data/types.ts';
 import { useApp } from '../store/app.tsx';
 import { Button } from '../ui/Button.tsx';
-import { Mascot } from '../ui/Mascot.tsx';
 import { Screen } from '../ui/Screen.tsx';
 
 /**
@@ -24,7 +24,7 @@ export function Onboarding() {
   if (step === 'language') {
     return (
       <Screen center>
-        <Mascot pose="wave" size={120} className="mx-auto mb-2" eager />
+        <Hudhud act="wave" size={120} className="mx-auto mb-2" />
         <LanguageTitle selected={language} />
 
         <p className="mt-10 text-center text-base font-semibold">{copy(language).languagePrompt}</p>

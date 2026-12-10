@@ -1,3 +1,5 @@
+import { Hudhud } from '../ui/hudhud/Hudhud.tsx';
+import { PROPS } from '../ui/hudhud/props.tsx';
 import { useMemo, useState } from 'react';
 import type { PublishedStory } from '@lisanul/shared';
 import { copy, digits } from '../copy.ts';
@@ -5,7 +7,6 @@ import { paragraphs, shelve, unwritten } from '../domain/library.ts';
 import { planJourney } from '../domain/journey.ts';
 import { useApp } from '../store/app.tsx';
 import { AyahLine, LitNote } from '../ui/AyahLine.tsx';
-import { Mascot } from '../ui/Mascot.tsx';
 import { Screen } from '../ui/Screen.tsx';
 
 /**
@@ -49,7 +50,7 @@ export function Stories({ onBack }: { onBack: () => void }) {
         ← {copy(language).back}
       </button>
 
-      <Mascot pose="read" size={88} className="mx-auto mb-2" eager />
+      <Hudhud act="idle" prop={PROPS.book} size={88} className="mx-auto mb-2" />
 
       <h1 className="font-display text-xl">{bn ? 'গল্পের তাক' : 'Stories'}</h1>
       <p className="mt-1 text-xs text-muted">

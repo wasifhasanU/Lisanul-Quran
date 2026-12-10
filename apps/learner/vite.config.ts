@@ -39,22 +39,12 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Hudhud goes in the precache at the two sizes the app actually
-        // draws him, so he is there on a train with no signal. The 1024
-        // masters are shipped for a large moment and fetched when one comes.
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}', 'mascot/*-{256,512}.webp'],
+        // Hudhud needs nothing here any more. He is thirteen flat shapes in
+        // the bundle itself now rather than a folder of drawings, so he is
+        // offline the moment the app is.
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         navigateFallback: '/index.html',
         runtimeCaching: [
-          {
-            // The big Hudhud, kept once it has been needed.
-            urlPattern: /\/mascot\/hudhud-[a-z0-9-]+-1024\.webp$/,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'lisanul-mascot',
-              expiration: { maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 * 365 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
           {
             // The paintings behind the path, kept once a place has been
             // reached. Not precached: all fourteen come to nine megabytes,

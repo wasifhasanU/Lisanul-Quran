@@ -1,3 +1,4 @@
+import { Hudhud } from '../ui/hudhud/Hudhud.tsx';
 import { useEffect, useState } from 'react';
 import { copy, digits } from '../copy.ts';
 import {
@@ -12,7 +13,6 @@ import {
 } from '../domain/circle.ts';
 import { sharedName } from '../domain/learner.ts';
 import { useApp } from '../store/app.tsx';
-import { Mascot } from '../ui/Mascot.tsx';
 import { Screen } from '../ui/Screen.tsx';
 import { Tick } from '../ui/Khatam.tsx';
 
@@ -127,7 +127,7 @@ export function Circle({ onBack }: { onBack: () => void }) {
         <p className="mt-10 text-center text-sm text-muted">…</p>
       ) : blocker !== 'none' ? (
         <div className="mt-8" data-testid="circle-blocked">
-          <Mascot pose="think" size={88} className="mx-auto" />
+          <Hudhud act="think" size={88} className="mx-auto" />
           <p className="mt-5 text-center text-sm leading-relaxed text-muted">
             {blocker === 'no-name'
               ? bn

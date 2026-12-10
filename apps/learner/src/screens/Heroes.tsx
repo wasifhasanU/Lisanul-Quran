@@ -1,9 +1,9 @@
+import { Hudhud } from '../ui/hudhud/Hudhud.tsx';
 import { useState } from 'react';
 import type { Hero } from '@lisanul/shared';
 import { copy, digits } from '../copy.ts';
 import { useApp } from '../store/app.tsx';
 import { heroBecause, heroBody, heroEra, heroName } from '../ui/heroText.ts';
-import { Mascot } from '../ui/Mascot.tsx';
 import { Screen } from '../ui/Screen.tsx';
 
 /**
@@ -54,7 +54,7 @@ export function Heroes({ onBack }: { onBack: () => void }) {
 
       {met.length === 0 ? (
         <div className="mt-10 text-center" data-testid="heroes-empty">
-          <Mascot pose="think" size={92} className="mx-auto" />
+          <Hudhud act="think" size={92} className="mx-auto" />
           <p className="mt-5 text-sm leading-relaxed text-muted">
             {bn
               ? 'এখনও কেউ নেই। মাঝেমধ্যে, বিরল কোনো মুহূর্তে হুদহুদ কারও কথা বলবেন — আর তিনি এখানে থেকে যাবেন।'

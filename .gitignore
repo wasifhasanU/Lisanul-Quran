@@ -32,6 +32,9 @@ supabase/.env
 scripts/seed-import/data/raw/
 scripts/seed-import/out/
 
-# Hudhud's 1024px masters. Built from assets/hudhud/raw, which is committed,
-# by scripts/mascot/build.py — so they are kept on disk and not in history.
+# Hudhud cut into his parts, and the app icons' working copies. Built from
+# assets/hudhud/raw, which is committed, by scripts/hudhud/cut.py — and what
+# the app actually ships is the generated parts.ts, which is committed. So
+# these are kept on disk and not in history.
+assets/hudhud/parts/
 assets/hudhud/master/

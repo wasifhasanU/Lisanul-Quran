@@ -1,9 +1,9 @@
+import { Hudhud } from '../ui/hudhud/Hudhud.tsx';
 import { useMemo } from 'react';
 import { copy, digits } from '../copy.ts';
 import { meaningIn } from '../data/types.ts';
 import { rootBook, wordsInFamilies, type RootFamily } from '../domain/roots.ts';
 import { useApp } from '../store/app.tsx';
-import { Mascot } from '../ui/Mascot.tsx';
 import { Screen } from '../ui/Screen.tsx';
 import type { Language } from '../data/types.ts';
 
@@ -44,7 +44,7 @@ export function Roots({ onBack }: { onBack: () => void }) {
 
       {book.met.length === 0 ? (
         <div className="mt-10 text-center" data-testid="roots-empty">
-          <Mascot pose="think" size={92} className="mx-auto" />
+          <Hudhud act="think" size={92} className="mx-auto" />
           <p className="mt-5 text-sm leading-relaxed text-muted">
             {bn
               ? 'বইটি এখনও ফাঁকা। প্রথম শব্দ শেখা হলেই তার পরিবারের পাতাটি খুলে যাবে।'

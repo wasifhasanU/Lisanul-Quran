@@ -1,7 +1,8 @@
+import { Hudhud } from './hudhud/Hudhud.tsx';
+import { PROPS } from './hudhud/props.tsx';
 import type { PublishedChapter } from '@lisanul/shared';
 import { digits } from '../copy.ts';
 import { scene, unwrittenScene } from '../domain/storyline.ts';
-import { Mascot } from './Mascot.tsx';
 import type { Language } from '../data/types.ts';
 
 /**
@@ -48,7 +49,7 @@ export function Chapter({
       </h1>
 
       {/* He brought the chapter, as he brought the letter to Sheba. */}
-      {night && <Mascot pose="letter" size={92} className="mx-auto mt-5" />}
+      {night && <Hudhud act="idle" prop={PROPS.letter} size={92} className="mx-auto mt-5" />}
 
       {unwrittenScene(chapter, language) ? (
         <p

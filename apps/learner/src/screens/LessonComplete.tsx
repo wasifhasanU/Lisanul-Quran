@@ -1,3 +1,4 @@
+import { Hudhud } from '../ui/hudhud/Hudhud.tsx';
 import { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { digits } from '../copy.ts';
@@ -11,7 +12,6 @@ import { Khatam, Tick } from '../ui/Khatam.tsx';
 import { GiftFace, ShareGift } from '../ui/GiftView.tsx';
 import { HeroMoment } from '../ui/HeroMoment.tsx';
 import { HeroStory } from './Heroes.tsx';
-import { Mascot } from '../ui/Mascot.tsx';
 import type { Hero } from '@lisanul/shared';
 
 interface Props {
@@ -78,7 +78,7 @@ export function LessonComplete({ score, earnedXp, given, met, onDone }: Props) {
         <div className="khatam-dark flex min-h-dvh flex-col items-center justify-center px-5 py-10">
           {/* Nothing missed is a bigger thing than a lesson done, and he
               shows it. */}
-          <Mascot pose={perfect ? 'excited' : 'celebrate'} size={120} className="mb-2" eager />
+          <Hudhud act={perfect ? 'celebrate' : 'celebrate'} size={120} className="mb-2" />
 
           <motion.div
             initial={stillness ? false : { scale: 0.5, y: -24, opacity: 0 }}

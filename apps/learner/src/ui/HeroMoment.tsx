@@ -1,6 +1,6 @@
+import { Hudhud } from './hudhud/Hudhud.tsx';
 import type { Hero } from '@lisanul/shared';
 import { heroBecause, heroBody, heroEra, heroName } from './heroText.ts';
-import { Mascot } from './Mascot.tsx';
 import type { Language } from '../data/types.ts';
 
 /**
@@ -32,7 +32,7 @@ export function HeroMoment({
       <p className="eyebrow text-[10px] text-[color:var(--gold)]">
         {bn ? 'আপনাকে দেখে মনে পড়ল…' : 'You remind me of…'}
       </p>
-      <Mascot pose="think" size={76} className="mx-auto mt-3" />
+      <Hudhud act="think" size={76} className="mx-auto mt-3" />
 
       <p className="mt-3 text-sm leading-relaxed text-[color:var(--paper-bg)]">
         {heroBecause(hero, language)}

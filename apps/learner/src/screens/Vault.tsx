@@ -1,3 +1,5 @@
+import { Hudhud } from '../ui/hudhud/Hudhud.tsx';
+import { PROPS } from '../ui/hudhud/props.tsx';
 import { useState } from 'react';
 import { digits } from '../copy.ts';
 import { giftName, newestFirst, passport, type Gift } from '../domain/gifts.ts';
@@ -7,7 +9,6 @@ import { CertificateView } from './CertificateView.tsx';
 import { GiveView } from './GiveView.tsx';
 import { GiftFace, ShareGift } from '../ui/GiftView.tsx';
 import { Khatam } from '../ui/Khatam.tsx';
-import { Mascot } from '../ui/Mascot.tsx';
 import { Screen } from '../ui/Screen.tsx';
 import { copy } from '../copy.ts';
 
@@ -66,7 +67,7 @@ export function Vault({ onBack }: { onBack: () => void }) {
           ← {copy(language).back}
         </button>
         {/* He hands it over: it was given, and it was not bought. */}
-        <Mascot pose="gift" size={88} className="mx-auto mb-3" eager />
+        <Hudhud act="idle" prop={PROPS.gift} size={88} className="mx-auto mb-3" />
         <GiftFace gift={open} words={taught} language={language} />
         <p className="mt-4 text-center font-display text-lg">{giftName(open.kind, language)}</p>
         <div className="mt-6">

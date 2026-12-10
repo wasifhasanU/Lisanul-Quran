@@ -38,12 +38,15 @@ import { Chapter } from './ui/Chapter.tsx';
 import { JourneyComplete } from './screens/JourneyComplete.tsx';
 import { Vault } from './screens/Vault.tsx';
 import { WordBank } from './screens/WordBank.tsx';
+import { HudhudReview } from './screens/HudhudReview.tsx';
 import { Banner } from './ui/Banner.tsx';
 import { RegionFlight } from './ui/Flight.tsx';
 import { Screen } from './ui/Screen.tsx';
 
 type Route =
   | { name: 'home' }
+  /** Development only: every one of Hudhud's acts, playing side by side. */
+  | { name: 'hudhud' }
   | { name: 'bank' }
   | { name: 'profile' }
   | { name: 'settings' }
@@ -107,7 +110,15 @@ function Shell() {
     markMoment,
     chapters,
   } = useApp();
-  const [route, setRoute] = useState<Route>({ name: 'home' });
+  // Development only: /?hudhud opens the mascot review straight away, so
+  // an animation can be watched without first walking the app to it.
+  const [route, setRoute] = useState<Route>(() =>
+    import.meta.env.DEV &&
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).has('hudhud')
+      ? { name: 'hudhud' }
+      : { name: 'home' },
+  );
 
   const dueWords = useMemo(() => {
     const now = new Date();
@@ -320,6 +331,10 @@ function Shell() {
             onFly={(to) => setRoute({ name: 'flight', to })}
             onArrive={(number) => setRoute({ name: 'journey-done', journey: number })}
           />
+        )}
+
+        {import.meta.env.DEV && route.name === 'hudhud' && (
+          <HudhudReview key="hudhud" onBack={() => setRoute({ name: 'home' })} />
         )}
 
         {route.name === 'bank' && <WordBank key="bank" />}

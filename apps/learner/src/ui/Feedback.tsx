@@ -1,6 +1,6 @@
+import { Hudhud } from './hudhud/Hudhud.tsx';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Khatam, Tick } from './Khatam.tsx';
-import { Mascot } from './Mascot.tsx';
 
 interface Props {
   state: 'idle' | 'right' | 'wrong';
@@ -53,11 +53,7 @@ export function Feedback({ state, correction, language, xp, streak }: Props) {
               it would take his crest off. */}
           <div className="relative">
             <div className="pointer-events-none absolute -top-9 right-3 z-10">
-              <Mascot
-                pose={state === 'right' ? 'celebrate' : 'encourage'}
-                size={64}
-                hop={state === 'right'}
-              />
+              <Hudhud act={state === 'right' ? 'celebrate' : 'encourage'} size={64} />
             </div>
 
             <div
