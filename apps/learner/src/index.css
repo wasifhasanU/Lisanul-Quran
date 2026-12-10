@@ -49,9 +49,6 @@
   --paper-muted: #6c7871;
   --paper-ink: #16241d;
 
-  /* Under a star on the path, so it sits on a painting rather than in it. */
-  --star-shadow: drop-shadow(0 3px 5px rgba(6, 20, 15, 0.5));
-
   /* Gold, and the one warm colour in the app. */
   --gold: #d9b866;
   --gold-foil: linear-gradient(135deg, #f2dc9f 0%, #d4af5a 52%, #a57a25 100%);

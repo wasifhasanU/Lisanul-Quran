@@ -28,10 +28,10 @@ import { says, type Occasion } from '../ui/hudhud/says.ts';
  * emerald night. There are no levels, no units and no places: how far along a
  * learner is, is one number.
  *
- * The lessons are khatam stars on a trail, gold behind what is finished and
- * ivory ahead. One star is lit, with a card beside it and Hudhud standing at
- * it: the single next step this screen exists to make obvious (CLAUDE.md
- * rule 4).
+ * The lessons are khatam stars on a thin dotted trail, which draws solid and
+ * gold behind what is finished and stays faint ahead of it. One star is lit,
+ * with a card beside it and Hudhud standing at it: the single next step this
+ * screen exists to make obvious (CLAUDE.md rule 4).
  *
  * Every tenth star is a milestone — larger, ringed, and nothing else. It is
  * not a place and it is not named; it is simply further than the rest, and
@@ -43,18 +43,6 @@ const SWING = [0, 54, 0, -54];
 const ROW = 108;
 /** How far the trail reaches up past the first star, to the head of the path. */
 const LEAD_IN = 34;
-
-/**
- * The trail, where it has not been walked yet: ivory, and solid.
- *
- * It used to be a thin dotted gold, which read well enough close up and
- * thinned away to nothing at a glance. A solid light line with a shadow
- * under it reads at any size. Behind, where it has been walked, it is gold.
- *
- * The ivory is the app's own paper, not a colour of its own.
- */
-const TRAIL_INK = 'var(--paper-bg)';
-const TRAIL_WIDTH = 7;
 
 /** Hudhud on the path, half again the size he walked at before. */
 const WALKER = 84;
@@ -425,24 +413,16 @@ function Trail({
         className="absolute inset-0 overflow-visible"
         aria-hidden="true"
         preserveAspectRatio="none"
-        /* The shadow is on the whole path at once: drawn per segment it
-           would pile up at every join and read as a dark bead there. */
-        style={{ filter: 'drop-shadow(0 2px 3px rgba(6,20,15,0.55))' }}
       >
         {/* A short lead-in above the first star, so the path reads as coming
             from somewhere rather than starting in mid-air. */}
         <path
           d={`M ${at(0).x} ${-LEAD_IN} C ${at(0).x} ${-10}, ${at(0).x} ${10}, ${at(0).x} ${at(0).y}`}
           fill="none"
-          stroke={solidUntil > 0 ? 'var(--gold)' : TRAIL_INK}
-          strokeWidth={TRAIL_WIDTH}
-          strokeOpacity={solidUntil > 0 ? 0.9 : 0.75}
-          strokeLinecap="round"
-          // The stroke is in screen pixels, not in the viewBox: this svg is
-          // stretched to the column's width with preserveAspectRatio="none",
-          // so a stroke measured in user units comes out thicker across than
-          // along, and a different thickness on every screen.
-          vectorEffect="non-scaling-stroke"
+          stroke="var(--gold)"
+          strokeWidth={solidUntil > 0 ? 1.6 : 1.2}
+          strokeOpacity={solidUntil > 0 ? 0.5 : 0.2}
+          strokeDasharray={solidUntil > 0 ? undefined : '3 7'}
         />
         {lessons.slice(1).map((lesson, index) => {
           const from = at(index);
@@ -453,11 +433,11 @@ function Trail({
               key={lesson.lessonId}
               d={`M ${from.x} ${from.y} C ${from.x} ${from.y + 40}, ${to.x} ${to.y - 40}, ${to.x} ${to.y}`}
               fill="none"
-              stroke={walked ? 'var(--gold)' : TRAIL_INK}
-              strokeWidth={TRAIL_WIDTH}
-              strokeOpacity={walked ? 0.95 : 0.8}
+              stroke="var(--gold)"
+              strokeWidth={walked ? 1.6 : 1.2}
+              strokeOpacity={walked ? 0.75 : 0.3}
+              strokeDasharray={walked ? undefined : '3 7'}
               strokeLinecap="round"
-              vectorEffect="non-scaling-stroke"
             />
           );
         })}
@@ -506,14 +486,14 @@ function Trail({
                   <>
                     <motion.span
                       className="absolute rounded-full border"
-                      style={{ borderColor: 'var(--gold)', width: 112, height: 112 }}
+                      style={{ borderColor: 'var(--gold)', width: 96, height: 96 }}
                       initial={{ opacity: 0.5, scale: 0.9 }}
                       animate={{ opacity: [0.5, 0.1, 0.5], scale: [0.9, 1.08, 0.9] }}
                       transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
                     />
                     <motion.span
                       className="absolute rounded-full border"
-                      style={{ borderColor: 'var(--gold)', width: 92, height: 92, opacity: 0.35 }}
+                      style={{ borderColor: 'var(--gold)', width: 76, height: 76, opacity: 0.35 }}
                       animate={{ scale: [1, 1.05, 1] }}
                       transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut', delay: 0.4 }}
                     />
@@ -527,52 +507,41 @@ function Trail({
                     style={{
                       borderColor:
                         lesson.state === 'locked' ? 'rgba(217,184,102,0.35)' : 'var(--gold)',
-                      width: lesson.state === 'current' ? 118 : 104,
-                      height: lesson.state === 'current' ? 118 : 104,
+                      width: lesson.state === 'current' ? 104 : 90,
+                      height: lesson.state === 'current' ? 104 : 90,
                       opacity: lesson.state === 'locked' ? 0.6 : 0.85,
                     }}
                   />
                 )}
 
                 {lesson.state === 'done' && (
-                  <Khatam
-                    size={big ? 82 : 66}
-                    fill="foil"
-                    inner="rgba(11,36,27,0.35)"
-                    className="[filter:var(--star-shadow)]"
-                  >
-                    <Tick size={21} color="#0B241B" />
+                  <Khatam size={big ? 72 : 56} fill="foil" inner="rgba(11,36,27,0.35)">
+                    <Tick size={big ? 23 : 18} color="#0B241B" />
                   </Khatam>
                 )}
 
                 {lesson.state === 'current' && (
                   <Khatam
-                    size={big ? 98 : 84}
-                    fill="var(--night-bg)"
+                    size={big ? 86 : 72}
+                    fill="var(--paper-raised)"
                     stroke="var(--gold)"
-                    strokeWidth={3}
-                    inner="rgba(217,184,102,0.45)"
-                    className="[filter:var(--star-shadow)]"
+                    strokeWidth={2}
+                    inner="rgba(217,184,102,0.55)"
                   >
-                    <span className="font-display text-xl text-[color:var(--paper-raised)]">
+                    <span className="font-display text-lg text-[color:var(--paper-ink)]">
                       {number}
                     </span>
                   </Khatam>
                 )}
 
                 {lesson.state === 'locked' && (
-                  // Still clearly a star on the path, and clearly not yet
-                  // open: the rim is the same gold, held well back.
                   <Khatam
-                    size={big ? 78 : 62}
-                    fill="rgba(11,36,27,0.86)"
-                    stroke="rgba(217,184,102,0.45)"
-                    strokeWidth={2}
-                    className="[filter:var(--star-shadow)]"
+                    size={big ? 66 : 52}
+                    fill="var(--night-deep)"
+                    stroke="var(--night-line)"
+                    strokeWidth={1.2}
                   >
-                    <span className="text-sm font-semibold text-[color:rgba(244,238,225,0.72)]">
-                      {number}
-                    </span>
+                    <span className="text-xs text-muted">{number}</span>
                   </Khatam>
                 )}
               </motion.button>
