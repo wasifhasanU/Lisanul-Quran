@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   certificateFilename,
   certificateText,
-  isWholeJourney,
   writtenDate,
 } from './certificate.ts';
 import type { Gift } from './gifts.ts';
@@ -18,13 +17,16 @@ import { NO_DETAILS, type LearnerDetails } from './learner.ts';
  */
 
 const gift = (patch: Partial<Gift> = {}): Gift => ({
-  id: 'certificate-hira',
+  id: 'certificate-course',
   kind: 'certificate',
   earnedAt: '2026-12-08T09:00:00Z',
-  region: 'hira',
+  lessonNumber: 100,
   wordIds: [],
   ayah: null,
-  because: { en: 'For finishing Cave Hira.', bn: 'হেরা গুহা শেষ করার জন্য।' },
+  because: {
+    en: 'For walking the whole path, from the first lesson to the last.',
+    bn: 'প্রথম পাঠ থেকে শেষ পর্যন্ত পুরো পথ পেরিয়ে আসার জন্য।',
+  },
   ...patch,
 });
 
@@ -38,27 +40,15 @@ const text = (giftPatch: Partial<Gift> = {}, detailPatch: Partial<LearnerDetails
     gift: gift(giftPatch),
     details: details(detailPatch),
     language: 'en',
-    placeName: 'Cave Hira',
     appName: 'Lisanul Quran',
   });
 
-describe('which certificate this is', () => {
-  it('knows the one for the whole journey by its own id', () => {
-    expect(isWholeJourney(gift({ id: 'certificate-journey' }))).toBe(true);
-    expect(isWholeJourney(gift())).toBe(false);
-  });
-
-  it('names a place on the certificate for a place', () => {
-    expect(text().place).toBe('Cave Hira');
-    expect(text().heading).toBe('Certificate of completion');
-    expect(text().whole).toBe(false);
-  });
-
-  it('says the whole journey on the one at the end of the path', () => {
-    const whole = text({ id: 'certificate-journey' });
-    expect(whole.whole).toBe(true);
-    expect(whole.place).toBe('The whole journey');
-    expect(whole.forWhat).toContain('whole path');
+describe('what the certificate says', () => {
+  it('is for the whole path, which is the only one there is', () => {
+    expect(text().whole).toBe(true);
+    expect(text().place).toBe('The whole path');
+    expect(text().heading).toBe('The path, completed');
+    expect(text().forWhat).toContain('whole path');
   });
 });
 
@@ -96,7 +86,7 @@ describe('the day it was earned', () => {
 
 describe('the file it saves as', () => {
   it('is named after the gift, so the same certificate is the same file', () => {
-    expect(certificateFilename(gift())).toBe('certificate-hira.png');
+    expect(certificateFilename(gift())).toBe('certificate-course.png');
     expect(certificateFilename(gift({ id: 'certificate-journey' }))).toBe(
       'certificate-journey.png',
     );

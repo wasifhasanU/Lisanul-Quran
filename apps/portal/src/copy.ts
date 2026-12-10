@@ -104,11 +104,9 @@ export interface ContentCopy {
   stories: string;
   feelingCards: string;
   heroes: string;
-  chapters: string;
   newStory: string;
   newCard: string;
   newHero: string;
-  newChapter: string;
   draft: string;
   readyForReview: string;
   published: string;
@@ -122,8 +120,6 @@ export interface ContentCopy {
   body: string;
   bodyHint: string;
   minutes: string;
-  unlockedAt: string;
-  openFromStart: string;
   feeling: string;
   heavyFeeling: string;
   arabicText: string;
@@ -138,13 +134,6 @@ export interface ContentCopy {
   trait: string;
   because: string;
   becauseHint: string;
-  chapterNumber: string;
-  chapterNumberHint: string;
-  scene: string;
-  openedBy: string;
-  openedByHint: string;
-  isEnding: string;
-  isEndingHint: string;
   traits: Record<string, string>;
   source: string;
   sourceHint: string;
@@ -164,11 +153,9 @@ const EN_CONTENT: ContentCopy = {
   stories: 'Stories',
   feelingCards: 'Feelings cards',
   heroes: 'Heroes',
-  chapters: 'Hudhud’s journey',
   newStory: 'New story',
   newCard: 'New card',
   newHero: 'New hero',
-  newChapter: 'New chapter',
   draft: 'Draft',
   readyForReview: 'Ready for review',
   published: 'Published',
@@ -182,8 +169,6 @@ const EN_CONTENT: ContentCopy = {
   body: 'The story',
   bodyHint: 'Leave a blank line between paragraphs. Two or three minutes to read.',
   minutes: 'Minutes to read',
-  unlockedAt: 'Unlocked at',
-  openFromStart: 'Open from the start',
   feeling: 'Feeling',
   heavyFeeling: 'A heavy feeling: the card points gently to someone to talk to.',
   arabicText: 'Ayah, in Arabic',
@@ -198,13 +183,6 @@ const EN_CONTENT: ContentCopy = {
   trait: 'Remembered for',
   because: 'What Hudhud says',
   becauseHint: 'Your consistency reminds me of ___ during ___',
-  chapterNumber: 'Chapter number',
-  chapterNumberHint: 'Where this scene comes in Hudhud’s story, from 1',
-  scene: 'The scene',
-  openedBy: 'Opened by finishing',
-  openedByHint: 'The place a learner has to finish before this chapter opens',
-  isEnding: 'This is the ending',
-  isEndingHint: 'Sealed until the whole journey is walked. There is only one.',
   traits: {
     consistency: 'Consistency',
     patience: 'Patience',
@@ -314,11 +292,9 @@ const BN_CONTENT: ContentCopy = {
   stories: 'গল্প',
   feelingCards: 'অনুভূতির কার্ড',
   heroes: 'যাঁদের কথা',
-  chapters: 'হুদহুদের যাত্রা',
   newStory: 'নতুন গল্প',
   newCard: 'নতুন কার্ড',
   newHero: 'নতুন নাম',
-  newChapter: 'নতুন অধ্যায়',
   draft: 'খসড়া',
   readyForReview: 'পর্যালোচনার জন্য',
   published: 'প্রকাশিত',
@@ -332,8 +308,6 @@ const BN_CONTENT: ContentCopy = {
   body: 'গল্পটি',
   bodyHint: 'প্যারার মাঝে একটি খালি লাইন দিন। পড়তে দুই-তিন মিনিট।',
   minutes: 'পড়তে কত মিনিট',
-  unlockedAt: 'যেখানে খুলবে',
-  openFromStart: 'শুরু থেকেই খোলা',
   feeling: 'অনুভূতি',
   heavyFeeling: 'ভারী অনুভূতি: কার্ডটি কাউকে বলার কথা মৃদুভাবে মনে করিয়ে দেবে।',
   arabicText: 'আয়াত, আরবিতে',
@@ -348,13 +322,6 @@ const BN_CONTENT: ContentCopy = {
   trait: 'যে গুণের জন্য',
   because: 'হুদহুদ যা বলবে',
   becauseHint: 'তোমার নিয়মিততা আমাকে ___ এর কথা মনে করিয়ে দেয়, যখন ___',
-  chapterNumber: 'অধ্যায় নম্বর',
-  chapterNumberHint: 'হুদহুদের গল্পে এই দৃশ্যটি কততম, ১ থেকে',
-  scene: 'দৃশ্য',
-  openedBy: 'যে জায়গা শেষ করলে খুলবে',
-  openedByHint: 'এই অধ্যায় খোলার আগে শিক্ষার্থীকে যে জায়গাটি শেষ করতে হবে',
-  isEnding: 'এটিই সমাপ্তি',
-  isEndingHint: 'পুরো যাত্রা শেষ না হওয়া পর্যন্ত বন্ধ থাকবে। সমাপ্তি একটিই।',
   traits: {
     consistency: 'নিয়মিততা',
     patience: 'ধৈর্য',

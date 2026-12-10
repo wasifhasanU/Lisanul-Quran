@@ -42,7 +42,7 @@ Object.defineProperty(window, 'matchMedia', {
   }),
 });
 
-// jsdom has no IntersectionObserver, which Motion uses to animate a region
+// jsdom has no IntersectionObserver, which Motion uses to animate a section
 // into view as the path is scrolled. Nothing is observed in a test, so a stub
 // that reports nothing is enough.
 class StubIntersectionObserver {

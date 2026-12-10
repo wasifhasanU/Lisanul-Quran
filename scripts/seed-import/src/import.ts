@@ -29,8 +29,6 @@ export interface ImportResult {
   levelIds: Map<string, string>;
   /** How many of the 114 surah names were written. */
   surahsWritten: number;
-  /** How many of the journey's regions were written. */
-  regionsWritten: number;
   unitsCreated: number;
   /** Units left behind by an earlier structure, now holding nothing. */
   unitsRemoved: number;
@@ -208,39 +206,6 @@ function levelRows(dataset: Dataset): LevelRow[] {
   ];
 }
 
-/**
- * Writes the journey's regions.
- *
- * All of them go in one request on purpose. A region can move — the words
- * decide the order, and the order can change between runs — so two of them
- * may swap places. Their positions are unique, but the constraint is deferred
- * to the end of the transaction (see the 20261208100000 migration), which is
- * what lets a swap through: one statement, one transaction, checked once at
- * the end.
- */
-async function upsertRegions(db: SupabaseClient, dataset: Dataset): Promise<number> {
-  if (dataset.regions.length === 0) return 0;
-
-  const rows = dataset.regions.map((region) => ({
-    key: region.key,
-    journey: region.journey,
-    number: region.number,
-    name_en: region.name_en,
-    name_bn: region.name_bn,
-    about_en: region.about_en,
-    about_bn: region.about_bn,
-    anchor_ayahs: region.anchor_ayahs,
-    theme: region.theme,
-    sources: region.sources,
-  }));
-
-  const { error } = await withRetry('regions', () =>
-    db.from('regions').upsert(rows, { onConflict: 'key' }),
-  );
-  if (error) throw new Error(`regions: ${error.message}`);
-  return rows.length;
-}
-
 async function upsertLevels(db: SupabaseClient, dataset: Dataset): Promise<Map<string, string>> {
   const ids = new Map<string, string>();
 
@@ -318,9 +283,9 @@ function wordRow(word: SeedWord, unitId: string) {
   return {
     unit_id: unitId,
     sort_order: word.sort_order,
-    // Where on the journey it is taught. Structure, like the unit and the
-    // order: the import owns it, and journey.ts decides it.
-    region: word.region || null,
+    // `region` is deliberately not written. The column is still there and
+    // still holds what the old journey put in it, but nothing reads it any
+    // more: the path is plain, and a word's place on it is sort_order alone.
     arabic: word.arabic,
     root: word.root,
     word_type: word.word_type,
@@ -356,8 +321,6 @@ function wordRow(word: SeedWord, unitId: string) {
 export async function importDataset(dataset: Dataset): Promise<ImportResult> {
   const db = client();
 
-  // Regions come before the words, which point at them.
-  const regionsWritten = await upsertRegions(db, dataset);
   const levelIds = await upsertLevels(db, dataset);
   const surahsWritten = await upsertSurahs(db, dataset);
 
@@ -507,7 +470,6 @@ export async function importDataset(dataset: Dataset): Promise<ImportResult> {
   return {
     levelIds,
     surahsWritten,
-    regionsWritten,
     unitsCreated: unitCount,
     unitsRemoved,
     levelsRemoved,

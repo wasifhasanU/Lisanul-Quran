@@ -25,69 +25,50 @@ export interface CertificateText {
   name: string;
   /** What it is for, in a sentence. */
   forWhat: string;
-  /** The place, or the whole journey. */
+  /** What it is for: the whole path. */
   place: string;
   /** The day it was earned, written out. */
   date: string;
   /** The app's own name at the foot. */
   mark: string;
-  /** True for the one at the end of the whole path. */
+  /** Always true now: the one certificate is for the whole path. */
   whole: boolean;
 }
 
-/** Whether this gift is the certificate for the entire journey. */
-export function isWholeJourney(gift: Gift): boolean {
-  return gift.id === 'certificate-journey';
-}
-
 /**
- * What the last certificate is for.
+ * What the certificate is for.
  *
- * It is earned in the last place on the path, but it is not *for* that place,
- * so neither the sheet nor its card in the vault names one.
+ * There is one, earned by finishing the last lesson of the path, and it is
+ * for the path entire rather than for any stretch of it.
  */
-export function wholeJourneyName(language: Language): string {
-  return language === 'bn' ? 'সম্পূর্ণ যাত্রা' : 'The whole journey';
+export function wholeCourseName(language: Language): string {
+  return language === 'bn' ? 'সম্পূর্ণ পথ' : 'The whole path';
 }
 
 export function certificateText({
   gift,
   details,
   language,
-  placeName,
   appName,
 }: {
   gift: Gift;
   details: LearnerDetails;
   language: Language;
-  /** The place's name in the learner's language, where there is one. */
-  placeName: string;
   appName: string;
 }): CertificateText {
   const bn = language === 'bn';
-  const whole = isWholeJourney(gift);
 
   return {
-    heading: whole
-      ? bn
-        ? 'যাত্রা সম্পূর্ণ'
-        : 'The journey, completed'
-      : bn
-        ? 'সনদপত্র'
-        : 'Certificate of completion',
+    heading: bn ? 'পথ সম্পূর্ণ' : 'The path, completed',
     presentedTo: bn ? 'এই সনদ দেওয়া হলো' : 'Presented to',
     name: sharedName(details),
-    forWhat: whole
-      ? bn
-        ? 'কুরআনের শব্দ শেখার পুরো পথ হেঁটে আসার জন্য'
-        : 'for walking the whole path of learning the words of the Quran'
-      : bn
-        ? 'এই জায়গার সব শব্দ শেখা শেষ করার জন্য'
-        : 'for finishing every word of this place',
-    place: whole ? wholeJourneyName(language) : placeName,
+    forWhat: bn
+      ? 'কুরআনের শব্দ শেখার পুরো পথ হেঁটে আসার জন্য'
+      : 'for walking the whole path of learning the words of the Quran',
+    place: wholeCourseName(language),
     date: writtenDate(gift.earnedAt, language),
     mark: appName,
-    whole,
+    whole: true,
   };
 }
 

@@ -1,17 +1,7 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { copy, digits } from '../copy.ts';
-import {
-  allLessons,
-  currentStep,
-  opensJourney,
-  planJourney,
-  type LessonPlan,
-  type RegionPlan,
-} from '../domain/journey.ts';
-import { journeyByNumber, journeyName } from '@lisanul/shared/regions';
-import { RegionArt } from '../ui/RegionArt.tsx';
-import { regionsToKeep, warmRegionArt } from '../ui/regionArt.ts';
+import { currentLesson, planPath, type LessonPlan } from '../domain/path.ts';
 import {
   daysBetween,
   daysLeftToRestore,
@@ -32,33 +22,34 @@ import { Hudhud, type Act } from '../ui/hudhud/Hudhud.tsx';
 import { says, type Occasion } from '../ui/hudhud/says.ts';
 
 /**
- * The journey.
+ * The path.
  *
- * One continuous path, from the first lesson to the last. It winds up through
- * named places — Cave Hira, where the first word was given, and on — and each
- * place colours its own stretch of the night around it. There are no levels
- * and no units: how far along a learner is, is one number.
+ * One continuous path, from the first lesson to the last, over the app's own
+ * emerald night. There are no levels, no units and no places: how far along a
+ * learner is, is one number.
  *
- * The lessons are khatam stars on a gold trail, solid behind what is finished
- * and dotted ahead. One star is lit, with a card beside it and Hudhud standing
- * at it: the single next step this screen exists to make obvious (CLAUDE.md
+ * The lessons are khatam stars on a trail, gold behind what is finished and
+ * ivory ahead. One star is lit, with a card beside it and Hudhud standing at
+ * it: the single next step this screen exists to make obvious (CLAUDE.md
  * rule 4).
+ *
+ * Every tenth star is a milestone — larger, ringed, and nothing else. It is
+ * not a place and it is not named; it is simply further than the rest, and
+ * reaching it is worth stopping for.
  */
 
 /** How far a star sits from the middle, cycling as the trail winds. */
 const SWING = [0, 54, 0, -54];
 const ROW = 108;
-/** How far the trail reaches up past the first star, to the region's marker. */
+/** How far the trail reaches up past the first star, to the head of the path. */
 const LEAD_IN = 34;
 
 /**
  * The trail, where it has not been walked yet: ivory, and solid.
  *
- * It used to be a thin dotted gold, which read well enough against a plain
- * dark screen and disappeared the moment there was a painting behind it. A
- * solid light line with a shadow under it reads on a night cave and on a
- * noon desert alike, which is what a path across fourteen different places
- * has to do. Behind, where it has been walked, it is gold.
+ * It used to be a thin dotted gold, which read well enough close up and
+ * thinned away to nothing at a glance. A solid light line with a shadow
+ * under it reads at any size. Behind, where it has been walked, it is gold.
  *
  * The ivory is the app's own paper, not a colour of its own.
  */
@@ -76,7 +67,7 @@ interface Props {
 }
 
 export function Home({ onStartLesson, onReview, onJar }: Props) {
-  const { words, regions, settings, stats, progress, restoreStreak } = useApp();
+  const { words, settings, stats, progress, restoreStreak } = useApp();
   // The offer to spend a feather, put away for this visit. It passes on its
   // own after a few days; nothing is lost either way.
   const [askedAlready, setAskedAlready] = useState(false);
@@ -85,13 +76,13 @@ export function Home({ onStartLesson, onReview, onJar }: Props) {
   const t = copy(language);
 
   const learned = new Set(progress.keys());
-  const journey = planJourney(words, stats.lessonsCompleted, language, learned, regions);
+  const path = planPath(words, stats.lessonsCompleted, language, learned);
   const dueCount = [...progress.values()].filter((p) => isDue(p.srs, now)).length;
   const streak = displayedStreak(stats.streak, now);
   const xpToday = stats.xpByDate[new Date().toISOString().slice(0, 10)] ?? 0;
 
-  const taught = allLessons(journey).reduce((total, lesson) => total + lesson.words.length, 0);
-  const here = currentStep(journey);
+  const taught = path.reduce((total, lesson) => total + lesson.words.length, 0);
+  const here = currentLesson(path);
   const waiting = askedAlready ? null : restorable(stats.streak, now);
   // Today's share is already done. Nothing closes and nothing is pushed —
   // Hudhud simply sits down, and the path is still there to walk on.
@@ -103,17 +94,6 @@ export function Home({ onStartLesson, onReview, onJar }: Props) {
     : 0;
   const back = away >= 2 && !isActiveToday(stats.streak, now);
   const mood: WalkerMood = goal >= 1 ? 'resting' : back ? 'welcome' : 'walking';
-
-  // The place the learner is in, and the one after it. Those two paintings
-  // are fetched at once and kept, so a walk that carries on with no network
-  // still arrives somewhere painted (CLAUDE.md rule 5). The rest of the path
-  // loads as it is scrolled to, which is nine megabytes not spent.
-  const keep = useMemo(() => regionsToKeep(journey), [journey]);
-  const painted = useMemo(() => new Set(keep), [keep]);
-
-  useEffect(() => {
-    for (const key of keep) warmRegionArt(key);
-  }, [keep]);
 
   return (
     <div className="tone-dark min-h-dvh">
@@ -135,9 +115,8 @@ export function Home({ onStartLesson, onReview, onJar }: Props) {
             {here && (
               <Standing
                 language={language}
-                region={here.region}
-                lesson={here.lesson}
-                lessons={allLessons(journey).length}
+                lesson={here}
+                lessons={path.length}
                 taught={taught}
                 learnedCount={learned.size}
               />
@@ -161,7 +140,7 @@ export function Home({ onStartLesson, onReview, onJar }: Props) {
               </button>
             )}
 
-            {journey.length === 0 && (
+            {path.length === 0 && (
               <div className="rounded-3xl border border-line bg-raised/50 px-5 py-10 text-center">
                 <Hudhud act="idle" size={96} className="mx-auto mb-4" />
                 <p className="font-display text-base">{t.noWordsTitle}</p>
@@ -169,22 +148,16 @@ export function Home({ onStartLesson, onReview, onJar }: Props) {
               </div>
             )}
 
-            {journey.map((region, at) => (
-              <Fragment key={region.key}>
-                {opensJourney(journey, at) && (
-                  <JourneyLabel number={region.journey} language={language} />
-                )}
-                <Region
-                  region={region}
-                  language={language}
-                  mood={mood}
-                  painted={painted.has(region.key)}
-                  onStartLesson={onStartLesson}
-                />
-              </Fragment>
-            ))}
+            {path.length > 0 && (
+              <Trail
+                lessons={path}
+                language={language}
+                mood={mood}
+                onStartLesson={onStartLesson}
+              />
+            )}
 
-            {journey.length > 0 && <TrailEnd language={language} />}
+            {path.length > 0 && <TrailEnd language={language} />}
 
             {/*
               One quiet line, always there, whatever kind of day it is: the
@@ -331,14 +304,12 @@ function Restore({
 
 function Standing({
   language,
-  region,
   lesson,
   lessons,
   taught,
   learnedCount,
 }: {
   language: Language;
-  region: RegionPlan;
   lesson: LessonPlan;
   lessons: number;
   taught: number;
@@ -351,10 +322,11 @@ function Standing({
         {language === 'bn' ? 'পাঠ' : 'Lesson'} {digits(lesson.lessonNumber, language)}{' '}
         <span className="text-muted">/ {digits(lessons, language)}</span>
       </p>
-      <h2 className="mt-1 font-display text-[2.25rem] leading-[1.15]" data-testid="standing-region">
-        {region.name}
+      <h2 className="mt-1 font-display text-[2.25rem] leading-[1.15]" data-testid="standing-at">
+        {language === 'bn'
+          ? `${digits(lesson.words.length, language)}টি নতুন শব্দ`
+          : `${lesson.words.length} new words`}
       </h2>
-      {region.about && <p className="mt-1.5 max-w-xs text-sm text-muted">{region.about}</p>}
       <div className="mt-4 h-0.5 w-full rounded bg-line">
         <motion.div
           className="h-0.5 rounded"
@@ -372,105 +344,19 @@ function Standing({
   );
 }
 
-/**
- * One place on the path: its name across the night, its own colour behind it,
- * and its lessons winding up out of it.
- *
- * The glow is the place's; everything else is the app's. A region cannot
- * recolour the gold or the ivory, so fourteen places cannot make fourteen
- * different-looking apps.
- */
-function Region({
-  region,
-  language,
-  mood,
-  painted,
-  onStartLesson,
-}: {
-  region: RegionPlan;
-  language: Language;
-  mood: WalkerMood;
-  /** Whether this place's painting is wanted at once rather than on approach. */
-  painted: boolean;
-  onStartLesson: (lessonId: string, words: LearnerWord[]) => void;
-}) {
-  const stillness = useReducedMotion();
-  const walked = region.state === 'done';
-
-  return (
-    <section data-testid={`region-${region.key}`} data-state={region.state} className="relative">
-      {/* The place itself, painted. First in the section, so everything after
-          it — the glow, the name, the trail, Hudhud — paints on top. */}
-      <RegionArt regionKey={region.key} eager={painted} />
-
-      {/*
-        The place's own light, behind its stretch of the path.
-
-        Its centre used to sit on the box's own top edge, which meant the
-        colour was at full strength exactly where the box began. Over the
-        plain night that was invisible; over a painting it drew a line across
-        the path at every region. So the light is centred inside its box now
-        and faded out at both ends, and it is quieter than it was, because a
-        painted place already has light of its own.
-      */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 -top-10 h-72 opacity-45"
-        style={{
-          background: `radial-gradient(65% 60% at 50% 38%, ${region.theme.glow} 0%, transparent 72%)`,
-          maskImage:
-            'linear-gradient(to bottom, transparent 0%, black 38%, black 72%, transparent 100%)',
-          WebkitMaskImage:
-            'linear-gradient(to bottom, transparent 0%, black 38%, black 72%, transparent 100%)',
-        }}
-      />
-
-      <motion.div
-        initial={stillness ? false : { opacity: 0, y: 10 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: '-80px' }}
-        transition={{ duration: 0.5, ease: 'easeOut' }}
-        className="over-art relative pb-3 pt-6 text-center"
-      >
-        <p className="eyebrow text-muted">
-          {language === 'bn' ? 'অঞ্চল' : 'Region'} {digits(region.number, language)}
-        </p>
-        <h3
-          className="mt-1 font-display text-lg"
-          style={{ color: walked ? 'var(--gold)' : undefined }}
-          data-testid={`region-name-${region.key}`}
-        >
-          {region.name}
-        </h3>
-        <div className="mx-auto mt-2 flex items-center justify-center gap-2">
-          <span className="h-px w-8" style={{ backgroundColor: region.theme.accent }} />
-          <Khatam
-            size={10}
-            fill={region.state === 'locked' ? 'var(--night-line)' : region.theme.accent}
-          />
-          <span className="h-px w-8" style={{ backgroundColor: region.theme.accent }} />
-        </div>
-      </motion.div>
-
-      <Trail region={region} language={language} mood={mood} onStartLesson={onStartLesson} />
-    </section>
-  );
-}
-
-/** One place's lessons, as stars on a winding trail. */
+/** The path's lessons, as stars on a winding trail. */
 function Trail({
-  region,
+  lessons,
   language,
   mood,
   onStartLesson,
 }: {
-  region: RegionPlan;
+  lessons: readonly LessonPlan[];
   language: Language;
   mood: WalkerMood;
   onStartLesson: (lessonId: string, words: LearnerWord[]) => void;
 }) {
   const stillness = useReducedMotion();
-  const lessons = region.lessons;
   const hasCurrent = lessons.some((lesson) => lesson.state === 'current');
 
   // What he is saying, if anything. One line at a time, gone on its own:
@@ -481,11 +367,11 @@ function Trail({
   const speak = useCallback(
     (occasion: Occasion) => {
       turn.current += 1;
-      setSaid(says(occasion, language, { region: region.key, turn: turn.current }));
+      setSaid(says(occasion, language, { turn: turn.current }));
       window.clearTimeout(hush.current);
       hush.current = window.setTimeout(() => setSaid(null), 3400);
     },
-    [language, region.key],
+    [language],
   );
   useEffect(() => () => window.clearTimeout(hush.current), []);
   // Room under the last star for the card beside the current lesson.
@@ -543,8 +429,8 @@ function Trail({
            would pile up at every join and read as a dark bead there. */
         style={{ filter: 'drop-shadow(0 2px 3px rgba(6,20,15,0.55))' }}
       >
-        {/* The trail comes down out of the place's own marker above it, so
-            one region runs into the next without a break in the path. */}
+        {/* A short lead-in above the first star, so the path reads as coming
+            from somewhere rather than starting in mid-air. */}
         <path
           d={`M ${at(0).x} ${-LEAD_IN} C ${at(0).x} ${-10}, ${at(0).x} ${10}, ${at(0).x} ${at(0).y}`}
           fill="none"
@@ -582,6 +468,9 @@ function Trail({
         const number = digits(lesson.lessonNumber, language);
         /** True when the card goes against the left edge. */
         const cardAt = SWING[index % SWING.length]! >= 0;
+        // Every tenth star is a milestone: a size larger, with a gold ring
+        // held off it. No name, no place — it is simply further along.
+        const big = lesson.milestone;
 
         return (
           <Fragment key={lesson.lessonId}>
@@ -608,6 +497,7 @@ function Trail({
                 }}
                 data-testid={`lesson-${lesson.lessonId}`}
                 data-state={lesson.state}
+                data-milestone={lesson.milestone || undefined}
                 whileTap={stillness ? undefined : { scale: 0.95 }}
                 className="relative grid place-items-center"
                 aria-label={`${language === 'bn' ? 'পাঠ' : 'Lesson'} ${number}`}
@@ -630,9 +520,23 @@ function Trail({
                   </>
                 )}
 
+                {big && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute rounded-full border-2"
+                    style={{
+                      borderColor:
+                        lesson.state === 'locked' ? 'rgba(217,184,102,0.35)' : 'var(--gold)',
+                      width: lesson.state === 'current' ? 118 : 104,
+                      height: lesson.state === 'current' ? 118 : 104,
+                      opacity: lesson.state === 'locked' ? 0.6 : 0.85,
+                    }}
+                  />
+                )}
+
                 {lesson.state === 'done' && (
                   <Khatam
-                    size={66}
+                    size={big ? 82 : 66}
                     fill="foil"
                     inner="rgba(11,36,27,0.35)"
                     className="[filter:var(--star-shadow)]"
@@ -643,7 +547,7 @@ function Trail({
 
                 {lesson.state === 'current' && (
                   <Khatam
-                    size={84}
+                    size={big ? 98 : 84}
                     fill="var(--night-bg)"
                     stroke="var(--gold)"
                     strokeWidth={3}
@@ -660,7 +564,7 @@ function Trail({
                   // Still clearly a star on the path, and clearly not yet
                   // open: the rim is the same gold, held well back.
                   <Khatam
-                    size={62}
+                    size={big ? 78 : 62}
                     fill="rgba(11,36,27,0.86)"
                     stroke="rgba(217,184,102,0.45)"
                     strokeWidth={2}
@@ -808,26 +712,6 @@ function Walker({
         settle.current = window.setTimeout(() => setPleased(false), 1100);
       }}
     />
-  );
-}
-
-/**
- * Which journey this stretch of path belongs to.
- *
- * Said once, where the journey opens, and not again: the path is still one
- * walk, and a label over every place would turn it back into a list of units.
- */
-function JourneyLabel({ number, language }: { number: number; language: Language }) {
-  const journey = journeyByNumber(number);
-  if (!journey) return null;
-
-  return (
-    <p
-      className="over-art eyebrow mb-5 text-center text-[11px] text-gold"
-      data-testid={`journey-${number}`}
-    >
-      {journeyName(journey, language)}
-    </p>
   );
 }
 

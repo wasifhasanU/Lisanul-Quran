@@ -21,7 +21,7 @@ const gift: Gift = {
   id: 'to-give-hira',
   kind: 'to-give',
   earnedAt: '2026-12-09T09:00:00.000Z',
-  region: 'hira',
+  lessonNumber: 10,
   wordIds: ['w'],
   ayah: { surah: 112, ayah: 1, text: AYAH },
   because: { en: 'Something to give away.', bn: 'কাউকে দেওয়ার মতো কিছু।' },

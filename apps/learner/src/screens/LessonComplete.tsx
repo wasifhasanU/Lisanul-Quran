@@ -7,7 +7,7 @@ import { displayedStreak } from '../domain/streak.ts';
 import { giftName, type Gift } from '../domain/gifts.ts';
 import { feedbackCelebrate } from '../audio/tones.ts';
 import { useApp } from '../store/app.tsx';
-import { CelebrationFlight } from '../ui/Flight.tsx';
+import { Flypast } from '../ui/Flypast.tsx';
 import { Khatam, Tick } from '../ui/Khatam.tsx';
 import { GiftFace, ShareGift } from '../ui/GiftView.tsx';
 import { HeroMoment } from '../ui/HeroMoment.tsx';
@@ -73,7 +73,7 @@ export function LessonComplete({ score, earnedXp, given, met, onDone }: Props) {
 
   return (
     <div className="tone-dark relative min-h-dvh overflow-hidden">
-      {perfect && <CelebrationFlight />}
+      {perfect && <Flypast />}
       <div className="night-glow">
         <div className="khatam-dark flex min-h-dvh flex-col items-center justify-center px-5 py-10">
           {/* Nothing missed is a bigger thing than a lesson done, and he

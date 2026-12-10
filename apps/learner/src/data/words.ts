@@ -1,10 +1,8 @@
-import { LEARNER_VISIBLE_STATUS, type JourneyRegion, type Surah } from '@lisanul/shared';
+import { LEARNER_VISIBLE_STATUS, type Surah } from '@lisanul/shared';
 import { supabase } from '../supabase.ts';
 import {
-  cacheRegions,
   cacheSurahs,
   cacheWords,
-  getCachedRegions,
   getCachedSurahs,
   getCachedWords,
   getLastSyncedAt,
@@ -28,7 +26,7 @@ import type { LearnerWord } from './types.ts';
  * `region` and `sort_order` come down with the word, so the path is drawn from
  * what the sources and the experts arranged rather than from the order rows
  * happen to arrive in. The places themselves are a separate, tiny query
- * (`loadRegions`), and the published filter still applies to the words.
+ * and the published filter still applies to the words.
  */
 const SELECT =
   'id, unit_id, sort_order, arabic, root, word_type, meaning_bn, meaning_en, ' +
@@ -135,28 +133,6 @@ export async function loadSurahs(): Promise<Surah[]> {
   }
 }
 
-/**
- * The journey's regions, cached like the surah names.
- *
- * Course structure rather than lesson content, so there is no published filter
- * here: a region holds a place and its colours, never a word's meaning. If
- * nothing can be loaded at all, the path falls back to the region list built
- * into the app.
- */
-export async function loadRegions(): Promise<JourneyRegion[]> {
-  try {
-    const { data, error } = await withTimeout(
-      supabase.from('regions').select('*').order('number', { ascending: true }),
-    );
-    if (error) throw new Error(error.message);
-
-    const regions = (data ?? []) as JourneyRegion[];
-    if (regions.length > 0) await cacheRegions(regions);
-    return regions;
-  } catch {
-    return getCachedRegions();
-  }
-}
 
 /**
  * Last line of defence. Even if a cached row were somehow stale, or the query

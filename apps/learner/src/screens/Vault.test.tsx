@@ -43,14 +43,13 @@ const { AppProvider } = await import('../store/app.tsx');
 const { db, saveSettings } = await import('../store/db.ts');
 
 const finished: Finished = {
-  lessonId: 'region-hira-lesson-7',
-  lessonNumber: 7,
+  lessonId: 'lesson-10',
+  lessonNumber: 10,
   words: [],
-  region: 'hira',
-  regionName: { en: 'Cave Hira', bn: 'হেরা গুহা' },
-  leftTheRegion: true,
-  regionNumber: 1,
-  regionsInAll: 14,
+  milestone: true,
+  milestoneNumber: 1,
+  milestonesInAll: 10,
+  lastOfAll: false,
   perfect: false,
 };
 
@@ -62,7 +61,7 @@ beforeEach(async () => {
 /** Keeps the halfway gift — the name in calligraphy — on the device. */
 async function keepNameGift() {
   const [name] = giftsFor(
-    { ...finished, regionNumber: 7, regionsInAll: 14 },
+    { ...finished, lessonNumber: 50, milestoneNumber: 5, milestonesInAll: 10 },
     new Date('2026-12-08T09:00:00Z'),
   ).filter((gift) => gift.kind === 'name');
   await db.gifts.put({ ...name!, seen: false });
@@ -79,61 +78,40 @@ async function open() {
 }
 
 describe('the gift vault', () => {
-  it('has a passport page for every place, waiting to be stamped', async () => {
-    await open();
-    expect(screen.getByTestId('stamp-hira')).toBeTruthy();
-    expect(screen.getByTestId('stamp-sheba')).toBeTruthy();
-    expect(screen.getByText('0 / 14')).toBeTruthy();
-  });
-
   it('says plainly that nothing has been given yet', async () => {
     await open();
     expect(screen.getByText(/Finish a place on the path/)).toBeTruthy();
   });
 
   it('shows a gift that was given, and lets it be shared', async () => {
-    const [souvenir] = giftsFor(finished, new Date('2026-12-08T09:00:00Z'));
-    await db.gifts.put({ ...souvenir!, seen: false });
+    const [feather] = giftsFor(finished, new Date('2026-12-08T09:00:00Z'));
+    await db.gifts.put({ ...feather!, seen: false });
 
     const user = userEvent.setup();
     await open();
 
-    const card = await screen.findByTestId('gift-souvenir-hira');
-    expect(screen.getByText('1 / 14')).toBeTruthy();
+    const card = await screen.findByTestId('gift-feather-lesson-10');
 
     await user.click(card);
-    expect(await screen.findByTestId('share-souvenir-hira')).toBeTruthy();
-    expect(screen.getByText(/For walking the whole of Cave Hira/)).toBeTruthy();
-  });
-
-  it('stamps the passport where a place was finished', async () => {
-    const [souvenir] = giftsFor(finished, new Date('2026-12-08T09:00:00Z'));
-    await db.gifts.put({ ...souvenir!, seen: true });
-
-    const user = userEvent.setup();
-    await open();
-    await screen.findByText('1 / 14');
-
-    const stamp = screen.getByTestId('stamp-hira');
-    expect(stamp.hasAttribute('disabled')).toBe(false);
-    await user.click(stamp);
-    expect(await screen.findByTestId('share-souvenir-hira')).toBeTruthy();
+    expect(await screen.findByTestId('share-feather-lesson-10')).toBeTruthy();
+    expect(screen.getByText(/A feather from Hudhud, for 10 lessons/)).toBeTruthy();
   });
 
   it('opens a certificate as a sheet of paper, to be printed', async () => {
-    const certificate = giftsFor(finished, new Date('2026-12-08T09:00:00Z')).find(
-      (gift) => gift.kind === 'certificate',
-    )!;
+    const certificate = giftsFor(
+      { ...finished, lessonNumber: 100, lastOfAll: true },
+      new Date('2026-12-08T09:00:00Z'),
+    ).find((gift) => gift.kind === 'certificate')!;
     await db.gifts.put({ ...certificate, seen: false });
 
     const user = userEvent.setup({ delay: null });
     await open();
 
-    await user.click(await screen.findByTestId('gift-certificate-hira'));
+    await user.click(await screen.findByTestId('gift-certificate-course'));
     // The certificate's own screen, not the square card the other gifts get.
     expect(await screen.findByTestId('certificate')).toBeTruthy();
     expect(screen.getByTestId('print-certificate')).toBeTruthy();
-    expect(screen.queryByTestId('share-certificate-hira')).toBeNull();
+    expect(screen.queryByTestId('share-certificate-course')).toBeNull();
   });
 
   it('asks for a name on the name card where none has been given', async () => {
@@ -166,9 +144,4 @@ describe('the gift vault', () => {
     expect(screen.queryByText('Abdur Rahman')).toBeNull();
   });
 
-  it('leaves a place not yet reached unopenable rather than teasing it', async () => {
-    await open();
-    const stamp = screen.getByTestId('stamp-thawr');
-    expect(stamp.hasAttribute('disabled')).toBe(true);
-  });
 });

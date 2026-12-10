@@ -6,7 +6,7 @@ import type { LearnerWord, Language } from '../data/types.ts';
  * Gifts of the Quran.
  *
  * A gift is always tied to what the learner has just learned: an ayah they can
- * now read some of, a stamp from the place they have just walked out of. They
+ * now read some of, something for a milestone they have just reached. They
  * are given for finishing things, never for coming back, never for spending,
  * and never for sharing — nothing in this app is locked behind a share, and
  * there is nothing to buy (spec 3.3, and 2.6).
@@ -18,16 +18,16 @@ import type { LearnerWord, Language } from '../data/types.ts';
  */
 
 export type GiftKind =
-  'ayah-card' | 'souvenir' | 'wallpaper' | 'feather' | 'certificate' | 'name' | 'to-give';
+  'ayah-card' | 'wallpaper' | 'feather' | 'certificate' | 'name' | 'to-give';
 
 export interface Gift {
-  /** Stable: the same lesson or place always makes the same gift id. */
+  /** Stable: the same lesson always makes the same gift id. */
   id: string;
   kind: GiftKind;
   /** ISO timestamp it was given. */
   earnedAt: string;
-  /** The place it came from, where it came from one. */
-  region: string | null;
+  /** Which lesson of the path earned it. */
+  lessonNumber: number;
   /** What the learner had just learned, so the card can light those words. */
   wordIds: string[];
   /** The ayah an ayah card shows. Null for the other kinds. */
@@ -46,17 +46,16 @@ export interface GiftAyah {
 /** A lesson just finished, as the gift rules see it. */
 export interface Finished {
   lessonId: string;
-  /** Where the lesson comes in the whole journey, from 1. */
+  /** Where the lesson comes on the path, from 1. */
   lessonNumber: number;
   words: readonly LearnerWord[];
-  /** The place it was in, and whether that place is now finished. */
-  region: string | null;
-  regionName: { en: string; bn: string } | null;
-  leftTheRegion: boolean;
-  /** Where the place comes in the journey, from 1. */
-  regionNumber: number;
-  /** How many places there are in all, so a milestone can be measured. */
-  regionsInAll: number;
+  /** True when this lesson is a milestone — every tenth. */
+  milestone: boolean;
+  /** Which milestone it is, from 1, and how many the path holds in all. */
+  milestoneNumber: number;
+  milestonesInAll: number;
+  /** True when this was the last lesson on the path. */
+  lastOfAll: boolean;
   /** True when nothing was missed. */
   perfect: boolean;
 }
@@ -66,13 +65,14 @@ export const LESSONS_PER_AYAH_CARD = 5;
 /** A wallpaper less often than that. */
 export const LESSONS_PER_WALLPAPER = 25;
 /**
- * How often a place leaves the learner something to give away (spec 3.3).
+ * How often a milestone leaves the learner something to give away (spec 3.3).
  *
- * Every third place, starting at the second — five times across a journey of
- * fourteen. Rare, because the point of it is that somebody is thought of by
- * name; and the first comes early enough to be met rather than waited for.
+ * Every third milestone, starting at the second — so every thirtieth lesson,
+ * first at lesson 20. Rare, because the point of it is that somebody is
+ * thought of by name; and the first comes early enough to be met rather than
+ * waited for.
  */
-export const PLACES_PER_GIVEAWAY = 3;
+export const MILESTONES_PER_GIVEAWAY = 3;
 
 /**
  * What this lesson has earned.
@@ -85,76 +85,55 @@ export function giftsFor(finished: Finished, now: Date): Gift[] {
   const at = now.toISOString();
   const gifts: Gift[] = [];
   const wordIds = finished.words.map((word) => word.id);
+  const lessonNumber = finished.lessonNumber;
 
-  // Walking out of a place: a stamp for the passport, and a feather.
-  if (finished.leftTheRegion && finished.region) {
-    const place = finished.regionName ?? { en: finished.region, bn: finished.region };
+  // Reaching a milestone: a feather from Hudhud, who is there to meet it.
+  if (finished.milestone) {
     gifts.push({
-      id: `souvenir-${finished.region}`,
-      kind: 'souvenir',
-      earnedAt: at,
-      region: finished.region,
-      wordIds,
-      ayah: null,
-      because: {
-        en: `For walking the whole of ${place.en}.`,
-        bn: `${place.bn} পুরোটা পেরিয়ে আসার জন্য।`,
-      },
-    });
-    gifts.push({
-      id: `feather-${finished.region}`,
+      id: `feather-${finished.lessonId}`,
       kind: 'feather',
       earnedAt: at,
-      region: finished.region,
+      lessonNumber,
       wordIds: [],
       ayah: null,
       because: {
-        en: `A feather from Hudhud, for finishing ${place.en}.`,
-        bn: `${place.bn} শেষ করার জন্য হুদহুদের একটি পালক।`,
+        en: `A feather from Hudhud, for ${lessonNumber} lessons.`,
+        bn: `${lessonNumber}টি পাঠের জন্য হুদহুদের একটি পালক।`,
       },
     });
   }
 
-  // A certificate for the place just finished, and for the whole journey when
-  // that was the last of them. A certificate carries the learner's own name,
-  // so it is the one gift made on the device at the moment it is opened
+  // A certificate for walking the whole path. It carries the learner's own
+  // name, so it is the one gift made on the device at the moment it is opened
   // rather than stored with a name in it — see `domain/certificate.ts`.
-  if (finished.leftTheRegion && finished.region) {
-    const place = finished.regionName ?? { en: finished.region, bn: finished.region };
-    const whole = finished.regionsInAll > 0 && finished.regionNumber === finished.regionsInAll;
-
+  if (finished.lastOfAll) {
     gifts.push({
-      id: whole ? 'certificate-journey' : `certificate-${finished.region}`,
+      id: 'certificate-course',
       kind: 'certificate',
       earnedAt: at,
-      region: finished.region,
+      lessonNumber,
       wordIds: [],
       ayah: null,
-      because: whole
-        ? {
-            en: 'For walking the whole journey, from the first place to the last.',
-            bn: 'প্রথম জায়গা থেকে শেষ পর্যন্ত পুরো যাত্রা পেরিয়ে আসার জন্য।',
-          }
-        : {
-            en: `For finishing ${place.en}.`,
-            bn: `${place.bn} শেষ করার জন্য।`,
-          },
+      because: {
+        en: 'For walking the whole path, from the first lesson to the last.',
+        bn: 'প্রথম পাঠ থেকে শেষ পর্যন্ত পুরো পথ পেরিয়ে আসার জন্য।',
+      },
     });
   }
 
   // The name in calligraphy: once, halfway, and never again (spec 3.3). A
   // gift given twice is not a special one.
-  if (finished.leftTheRegion && halfway(finished)) {
+  if (finished.milestone && halfway(finished)) {
     gifts.push({
       id: 'name-in-calligraphy',
       kind: 'name',
       earnedAt: at,
-      region: finished.region,
+      lessonNumber,
       wordIds: [],
       ayah: null,
       because: {
-        en: 'Halfway along the journey. Your name, written out.',
-        bn: 'যাত্রার অর্ধেক পথ। আপনার নাম, লেখা হলো।',
+        en: 'Halfway along the path. Your name, written out.',
+        bn: 'পথের অর্ধেক। আপনার নাম, লেখা হলো।',
       },
     });
   }
@@ -162,14 +141,14 @@ export function giftsFor(finished: Finished, now: Date): Gift[] {
   // Something to give away. It is nobody's to keep: a card with an ayah on
   // it, for the learner to put somebody's name on and send. Nothing is
   // unlocked by giving it and nothing is lost by never giving it (spec 2.6).
-  if (finished.leftTheRegion && finished.regionNumber % PLACES_PER_GIVEAWAY === 2) {
+  if (finished.milestone && finished.milestoneNumber % MILESTONES_PER_GIVEAWAY === 2) {
     const ayah = ayahFor(finished.words);
     if (ayah) {
       gifts.push({
-        id: `to-give-${finished.region ?? finished.lessonId}`,
+        id: `to-give-${finished.lessonId}`,
         kind: 'to-give',
         earnedAt: at,
-        region: finished.region,
+        lessonNumber,
         wordIds,
         ayah,
         because: {
@@ -180,14 +159,14 @@ export function giftsFor(finished: Finished, now: Date): Gift[] {
     }
   }
 
-  if (finished.lessonNumber % LESSONS_PER_AYAH_CARD === 0) {
+  if (lessonNumber % LESSONS_PER_AYAH_CARD === 0) {
     const ayah = ayahFor(finished.words);
     if (ayah) {
       gifts.push({
         id: `ayah-card-${finished.lessonId}`,
         kind: 'ayah-card',
         earnedAt: at,
-        region: finished.region,
+        lessonNumber,
         wordIds,
         ayah,
         because: {
@@ -198,19 +177,19 @@ export function giftsFor(finished: Finished, now: Date): Gift[] {
     }
   }
 
-  if (finished.lessonNumber % LESSONS_PER_WALLPAPER === 0) {
+  if (lessonNumber % LESSONS_PER_WALLPAPER === 0) {
     const ayah = ayahFor(finished.words);
     if (ayah) {
       gifts.push({
         id: `wallpaper-${finished.lessonId}`,
         kind: 'wallpaper',
         earnedAt: at,
-        region: finished.region,
+        lessonNumber,
         wordIds,
         ayah,
         because: {
-          en: `For ${finished.lessonNumber} lessons of the journey.`,
-          bn: `যাত্রার ${finished.lessonNumber}টি পাঠের জন্য।`,
+          en: `For ${lessonNumber} lessons.`,
+          bn: `${lessonNumber}টি পাঠের জন্য।`,
         },
       });
     }
@@ -220,15 +199,15 @@ export function giftsFor(finished: Finished, now: Date): Gift[] {
 }
 
 /**
- * Whether this was the place that takes the learner past halfway.
+ * Whether this was the milestone that takes the learner past halfway.
  *
- * Measured against the journey as it actually is, so that a journey which
- * grows as words are added still has one halfway point rather than a fixed
- * number that quietly stops meaning anything.
+ * Measured against the path as it actually is, so that a path which grows as
+ * words are added still has one halfway point rather than a fixed number that
+ * quietly stops meaning anything.
  */
 function halfway(finished: Finished): boolean {
-  if (finished.regionsInAll < 2) return false;
-  return finished.regionNumber === Math.ceil(finished.regionsInAll / 2);
+  if (finished.milestonesInAll < 2) return false;
+  return finished.milestoneNumber === Math.ceil(finished.milestonesInAll / 2);
 }
 
 /**
@@ -289,7 +268,6 @@ export function litTokens(
 export function giftName(kind: GiftKind, language: Language): string {
   const names: Record<GiftKind, { en: string; bn: string }> = {
     'ayah-card': { en: 'Ayah card', bn: 'আয়াত কার্ড' },
-    souvenir: { en: 'Souvenir', bn: 'স্মারক' },
     wallpaper: { en: 'Wallpaper', bn: 'ওয়ালপেপার' },
     feather: { en: 'Hudhud feather', bn: 'হুদহুদের পালক' },
     certificate: { en: 'Certificate', bn: 'সনদ' },
@@ -304,13 +282,3 @@ export function newestFirst<T extends Gift>(gifts: readonly T[]): T[] {
   return [...gifts].sort((a, b) => b.earnedAt.localeCompare(a.earnedAt));
 }
 
-/** The stamps in the passport: one per place, given or still to come. */
-export function passport<T extends { key: string }>(
-  regions: readonly T[],
-  gifts: readonly Gift[],
-): Array<{ region: T; gift: Gift | null }> {
-  const stamps = new Map(
-    gifts.filter((gift) => gift.kind === 'souvenir').map((gift) => [gift.region, gift]),
-  );
-  return regions.map((region) => ({ region, gift: stamps.get(region.key) ?? null }));
-}

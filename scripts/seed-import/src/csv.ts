@@ -15,9 +15,7 @@ const BOM = '﻿';
 const COLUMNS: Array<[string, (w: SeedWord) => string]> = [
   ['set', (w) => w.set],
   ['part', (w) => w.section],
-  ['region', (w) => w.unit_name_en],
-  ['region_bn', (w) => w.unit_name_bn],
-  ['region_number', (w) => (w.region_number > 0 ? String(w.region_number) : '')],
+  ['lesson', (w) => (w.set === 'level-1' ? String(w.unit_number) : '')],
   ['subject', (w) => w.subject],
   ['subject_source', (w) => w.subject_source],
   ['subject_confirmed', () => 'false'],

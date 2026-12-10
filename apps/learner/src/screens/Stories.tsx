@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import type { PublishedStory } from '@lisanul/shared';
 import { copy, digits } from '../copy.ts';
 import { paragraphs, shelve, unwritten } from '../domain/library.ts';
-import { planJourney } from '../domain/journey.ts';
+import { planPath, walked } from '../domain/path.ts';
 import { useApp } from '../store/app.tsx';
 import { AyahLine, LitNote } from '../ui/AyahLine.tsx';
 import { Screen } from '../ui/Screen.tsx';
@@ -22,19 +22,18 @@ import { Screen } from '../ui/Screen.tsx';
  * be read until the learner gets there.
  */
 export function Stories({ onBack }: { onBack: () => void }) {
-  const { stories, regions, words, progress, stats, settings } = useApp();
+  const { stories, words, progress, stats, settings } = useApp();
   const language = settings.language;
   const bn = language === 'bn';
   const [open, setOpen] = useState<PublishedStory | null>(null);
 
-  const journey = useMemo(
-    () => planJourney(words, stats.lessonsCompleted, language, new Set(progress.keys()), regions),
-    [words, stats.lessonsCompleted, language, progress, regions],
+  const path = useMemo(
+    () => planPath(words, stats.lessonsCompleted, language, new Set(progress.keys())),
+    [words, stats.lessonsCompleted, language, progress],
   );
 
-  const shelf = useMemo(() => shelve(stories, journey, language), [stories, journey, language]);
-  const placeName = (key: string | null) =>
-    journey.find((region) => region.key === key)?.name ?? key ?? '';
+  const done = walked(path);
+  const shelf = useMemo(() => shelve(stories, done, language), [stories, done, language]);
 
   if (open) {
     return <Reader story={open} language={language} onBack={() => setOpen(null)} />;
@@ -67,7 +66,7 @@ export function Stories({ onBack }: { onBack: () => void }) {
         </p>
       ) : (
         <ul className="mt-6 space-y-3" data-testid="story-shelf">
-          {shelf.map(({ story, title, blurb, region, unlocked }) => (
+          {shelf.map(({ story, title, blurb, opensAt, unlocked }) => (
             <li key={story.id}>
               <button
                 type="button"
@@ -89,8 +88,8 @@ export function Stories({ onBack }: { onBack: () => void }) {
                           : `${digits(story.minutes, language)} min`
                         : ''
                       : bn
-                        ? `${placeName(region)}-এ পৌঁছালে খুলবে`
-                        : `Opens at ${placeName(region)}`}
+                        ? `${digits(opensAt, language)}টি পাঠের পরে খুলবে`
+                        : `Opens after ${opensAt} lessons`}
                   </span>
                 </span>
                 <span aria-hidden="true" className="pt-0.5 text-muted">

@@ -1,21 +1,13 @@
 import { useMemo, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { dueOrder } from './domain/srs.ts';
-import {
-  finishedLesson,
-  finishesJourney,
-  leavesRegion,
-  planJourney,
-  type RegionPlan,
-} from './domain/journey.ts';
-import { DevFlight } from './ui/DevFlight.tsx';
-import { chapterOpenedBy } from './domain/storyline.ts';
+import { finishedLesson, planPath, reachesMilestone } from './domain/path.ts';
 import { accuracy } from './domain/xp.ts';
 import type { Gift } from './domain/gifts.ts';
 import { isTeachable } from './domain/teachable.ts';
 import { WORDS_PER_LESSON } from './domain/lesson.ts';
 import type { LessonScore } from './domain/xp.ts';
-import type { Hero, PublishedChapter } from '@lisanul/shared';
+import type { Hero } from '@lisanul/shared';
 import type { LearnerWord } from './data/types.ts';
 import { AppProvider, useApp } from './store/app.tsx';
 import { Credits } from './components/Credits.tsx';
@@ -33,14 +25,11 @@ import { Roots } from './screens/Roots.tsx';
 import { Surahs } from './screens/Surahs.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { Stories } from './screens/Stories.tsx';
-import { Storyline } from './screens/Storyline.tsx';
-import { Chapter } from './ui/Chapter.tsx';
-import { JourneyComplete } from './screens/JourneyComplete.tsx';
+import { Milestone } from './screens/Milestone.tsx';
 import { Vault } from './screens/Vault.tsx';
 import { WordBank } from './screens/WordBank.tsx';
 import { HudhudReview } from './screens/HudhudReview.tsx';
 import { Banner } from './ui/Banner.tsx';
-import { RegionFlight } from './ui/Flight.tsx';
 import { Screen } from './ui/Screen.tsx';
 
 type Route =
@@ -55,21 +44,9 @@ type Route =
   | { name: 'stories' }
   | { name: 'jar' }
   | { name: 'heroes' }
-  | { name: 'storyline' }
   | { name: 'roots' }
   | { name: 'circle' }
   | { name: 'surahs' }
-  /**
-   * The scene finishing a place has just opened, read where it was earned.
-   * `then` is the place Hudhud flies on to afterwards, when there is one.
-   */
-  | {
-      name: 'chapter';
-      chapter: PublishedChapter;
-      then: RegionPlan | null;
-      /** The journey this chapter ends, where it is a journey's last one. */
-      ends: number | null;
-    }
   | { name: 'lesson'; lessonId: string; words: LearnerWord[]; review: boolean }
   | {
       name: 'complete';
@@ -81,12 +58,15 @@ type Route =
       given: Gift[];
       /** Someone this moment reminded Hudhud of. Rarely anyone. */
       met: Hero | null;
-      /** The chapter finishing this place opened, if it finished one. */
-      chapter: PublishedChapter | null;
     }
-  /** Hudhud flying on to the next place, after the last lesson of one. */
-  | { name: 'flight'; to: RegionPlan }
-  | { name: 'journey-done'; journey: number };
+  /** A milestone reached: every tenth lesson. */
+  | {
+      name: 'milestone';
+      lessonNumber: number;
+      words: number;
+      given: Gift[];
+      lastOfAll: boolean;
+    };
 
 export function App() {
   return (
@@ -101,14 +81,12 @@ function Shell() {
     ready,
     settings,
     words,
-    regions,
     stats,
     progress,
     usingFixtures,
     offline,
     awardGifts,
     markMoment,
-    chapters,
   } = useApp();
   // Development only: /?hudhud opens the mascot review straight away, so
   // an animation can be watched without first walking the app to it.
@@ -130,18 +108,11 @@ function Shell() {
     return words.filter((word) => dueIds.has(word.id) && isTeachable(word, settings.language));
   }, [progress, words, settings.language]);
 
-  // The journey, for one question: does finishing this lesson leave the place
-  // behind? Everything else about the path is the Home screen's business.
-  const journey = useMemo(
-    () =>
-      planJourney(
-        words,
-        stats.lessonsCompleted,
-        settings.language,
-        new Set(progress.keys()),
-        regions,
-      ),
-    [words, stats.lessonsCompleted, settings.language, progress, regions],
+  // The path, for one question: does finishing this lesson reach a milestone?
+  // Everything else about the path is the Home screen's business.
+  const path = useMemo(
+    () => planPath(words, stats.lessonsCompleted, settings.language, new Set(progress.keys())),
+    [words, stats.lessonsCompleted, settings.language, progress],
   );
 
   if (!ready) {
@@ -156,11 +127,7 @@ function Shell() {
 
   const language = settings.language;
   const inLesson =
-    route.name === 'lesson' ||
-    route.name === 'complete' ||
-    route.name === 'flight' ||
-    route.name === 'journey-done' ||
-    route.name === 'chapter';
+    route.name === 'lesson' || route.name === 'complete' || route.name === 'milestone';
 
   return (
     <div className="min-h-dvh">
@@ -216,38 +183,12 @@ function Shell() {
                 // and review covers ground already walked.
                 const finished = review
                   ? null
-                  : finishedLesson(journey, lessonId, regions, accuracy(score) === 1);
+                  : finishedLesson(path, lessonId, accuracy(score) === 1);
                 const given = finished ? await awardGifts(finished) : [];
                 // Who, if anyone, this moment reminded Hudhud of. Nearly
                 // always nobody, which is what keeps it worth something.
                 const met = await markMoment(score);
-                // And whether finishing this place opened the next scene of
-                // his own story. The journey is replanned with this lesson in
-                // it, so the last place of all can open the ending.
-                const chapter =
-                  finished?.leftTheRegion && finished.region
-                    ? chapterOpenedBy(
-                        chapters,
-                        finished.region,
-                        planJourney(
-                          words,
-                          [...stats.lessonsCompleted, lessonId],
-                          language,
-                          new Set(progress.keys()),
-                          regions,
-                        ),
-                      )
-                    : null;
-                setRoute({
-                  name: 'complete',
-                  lessonId,
-                  score,
-                  earnedXp,
-                  review,
-                  given,
-                  met,
-                  chapter,
-                });
+                setRoute({ name: 'complete', lessonId, score, earnedXp, review, given, met });
               })();
             }}
             onQuit={() => setRoute({ name: 'home' })}
@@ -262,74 +203,38 @@ function Shell() {
             given={route.given}
             met={route.met}
             onDone={() => {
-              // The last lesson of a place: the scene it opened is read here,
-              // where it was earned, and then Hudhud flies on to the next
-              // place rather than walking back onto the path.
-              // The last place of a journey ends it: its scene is the journey's
-              // own ending, and after it comes the arrival rather than a flight.
-              const next = route.review ? null : leavesRegion(journey, route.lessonId);
-              const ends = route.review ? null : finishesJourney(journey, route.lessonId);
-              if (route.chapter) {
-                setRoute({ name: 'chapter', chapter: route.chapter, then: next, ends });
-              } else if (ends) {
-                setRoute({ name: 'journey-done', journey: ends });
+              // A milestone: Hudhud is waiting at it, and the moment is its
+              // own screen rather than a line on this one. A review reaches
+              // nothing — it covers ground already walked.
+              const lesson = route.review
+                ? null
+                : path.find((one) => one.lessonId === route.lessonId);
+              if (lesson && reachesMilestone(path, route.lessonId)) {
+                setRoute({
+                  name: 'milestone',
+                  lessonNumber: lesson.lessonNumber,
+                  words: path
+                    .filter((one) => one.lessonNumber <= lesson.lessonNumber)
+                    .reduce((total, one) => total + one.words.length, 0),
+                  given: route.given,
+                  lastOfAll: path.at(-1)?.lessonId === route.lessonId,
+                });
               } else {
-                setRoute(next ? { name: 'flight', to: next } : { name: 'home' });
+                setRoute({ name: 'home' });
               }
             }}
           />
         )}
 
-        {route.name === 'chapter' && (
-          <div key="chapter" className="tone-dark min-h-dvh">
-            <div className="night-glow">
-              <div className="mx-auto w-full max-w-md px-5 pb-12 pt-12">
-                <Chapter chapter={route.chapter} language={language} tone="night" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const { then: next, ends } = route;
-                    if (ends) setRoute({ name: 'journey-done', journey: ends });
-                    else setRoute(next ? { name: 'flight', to: next } : { name: 'home' });
-                  }}
-                  data-testid="chapter-done"
-                  className="foil mx-auto mt-10 block w-full max-w-xs rounded-2xl px-5 py-3.5 font-display text-base text-[color:var(--night-bg)]"
-                >
-                  {language === 'bn' ? 'চালিয়ে যান' : 'Continue'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {route.name === 'flight' && (
-          <RegionFlight
-            key="flight"
-            to={route.to}
+        {route.name === 'milestone' && (
+          <Milestone
+            key="milestone"
+            lessonNumber={route.lessonNumber}
+            words={route.words}
             language={language}
+            given={route.given}
+            lastOfAll={route.lastOfAll}
             onDone={() => setRoute({ name: 'home' })}
-          />
-        )}
-
-        {route.name === 'journey-done' && (
-          <JourneyComplete
-            key="journey-done"
-            journey={route.journey}
-            places={journey.filter((place) => place.journey === route.journey)}
-            language={language}
-            onDone={() => setRoute({ name: 'home' })}
-          />
-        )}
-
-        {/* Development only: the flight, without the lessons it takes to earn
-            one. `import.meta.env.DEV` is a constant at build time, so none of
-            this is in what a learner is sent. */}
-        {import.meta.env.DEV && route.name === 'home' && (
-          <DevFlight
-            key="dev-flight"
-            journey={journey}
-            onFly={(to) => setRoute({ name: 'flight', to })}
-            onArrive={(number) => setRoute({ name: 'journey-done', journey: number })}
           />
         )}
 
@@ -345,7 +250,6 @@ function Shell() {
             onStories={() => setRoute({ name: 'stories' })}
             onJar={() => setRoute({ name: 'jar' })}
             onHeroes={() => setRoute({ name: 'heroes' })}
-            onStoryline={() => setRoute({ name: 'storyline' })}
             onRoots={() => setRoute({ name: 'roots' })}
             onSurahs={() => setRoute({ name: 'surahs' })}
             onCircle={() => setRoute({ name: 'circle' })}
@@ -360,9 +264,6 @@ function Shell() {
         {route.name === 'jar' && <Jar key="jar" onBack={() => setRoute({ name: 'profile' })} />}
         {route.name === 'heroes' && (
           <Heroes key="heroes" onBack={() => setRoute({ name: 'profile' })} />
-        )}
-        {route.name === 'storyline' && (
-          <Storyline key="storyline" onBack={() => setRoute({ name: 'profile' })} />
         )}
         {route.name === 'circle' && (
           <Circle key="circle" onBack={() => setRoute({ name: 'profile' })} />

@@ -3,18 +3,18 @@ import { shareCard, shareText } from './share.ts';
 import { giftsFor, type Finished } from '../domain/gifts.ts';
 
 const finished: Finished = {
-  lessonId: 'region-hira-lesson-7',
-  lessonNumber: 7,
+  lessonId: 'lesson-10',
+  lessonNumber: 10,
   words: [],
-  region: 'hira',
-  regionName: { en: 'Cave Hira', bn: 'হেরা গুহা' },
-  leftTheRegion: true,
-  regionNumber: 1,
-  regionsInAll: 14,
+  milestone: true,
+  milestoneNumber: 1,
+  milestonesInAll: 10,
+  lastOfAll: false,
   perfect: false,
 };
 
-const souvenir = giftsFor(finished, new Date('2026-12-08T09:00:00Z'))[0]!;
+/** The feather a milestone gives: the plain case, with no ayah on it. */
+const feather = giftsFor(finished, new Date('2026-12-08T09:00:00Z'))[0]!;
 
 function withNavigator(patch: Record<string, unknown>) {
   const before: Record<string, unknown> = {};
@@ -38,18 +38,18 @@ afterEach(() => {
 
 describe('what a shared gift says', () => {
   it('carries the reason and the app’s name', () => {
-    const text = shareText(souvenir, 'en');
-    expect(text).toContain('Cave Hira');
+    const text = shareText(feather, 'en');
+    expect(text).toContain('10 lessons');
     expect(text).toContain('Lisanul Quran');
   });
 
   it('says it in the language being learned', () => {
-    expect(shareText(souvenir, 'bn')).toContain('হেরা গুহা');
+    expect(shareText(feather, 'bn')).toContain('পাঠের জন্য');
   });
 
   it('carries the ayah exactly as stored, with its citation', () => {
     const ayah = { surah: 112, ayah: 1, text: 'قُلْ هُوَ ٱللَّهُ أَحَدٌ' };
-    const card = { ...souvenir, ayah };
+    const card = { ...feather, ayah };
     const text = shareText(card, 'en', 'Al-Ikhlas 112:1');
     expect(text).toContain(ayah.text);
     expect(text).toContain('Al-Ikhlas 112:1');
@@ -60,7 +60,7 @@ describe('what a shared gift says', () => {
     // name is ever stored, adding it here has to be a deliberate edit of a
     // file that says why it must not be (see src/share/share.ts).
     expect(shareText.length).toBeLessThanOrEqual(3);
-    expect(shareText(souvenir, 'en')).not.toMatch(/@|\d{4}-\d{2}-\d{2}/);
+    expect(shareText(feather, 'en')).not.toMatch(/@|\d{4}-\d{2}-\d{2}/);
   });
 });
 

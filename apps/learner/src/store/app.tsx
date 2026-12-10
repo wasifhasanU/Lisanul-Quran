@@ -12,20 +12,17 @@ import type {
   Feeling,
   FeelingCard,
   Hero,
-  JourneyRegion,
-  PublishedChapter,
   PublishedStory,
   Surah,
 } from '@lisanul/shared';
 import {
-  loadChapters,
   loadFeelingCards,
   loadFeelings,
   loadHeroes,
   loadStories,
 } from '../data/content.ts';
 import { FIXTURE_WORDS, fixturesEnabled } from '../data/fixtures.ts';
-import { loadPublishedWords, loadRegions, loadSurahs } from '../data/words.ts';
+import { loadPublishedWords, loadSurahs } from '../data/words.ts';
 import { giftsFor, type Finished, type Gift } from '../domain/gifts.ts';
 import type { CircleMembership, CircleState } from '../domain/circle.ts';
 import {
@@ -91,11 +88,6 @@ interface AppState {
   words: LearnerWord[];
   /** Surah names by number, for citing an example ayah. Empty until loaded. */
   surahs: Map<number, Surah>;
-  /**
-   * The journey's places, in the order the path travels through them. Empty
-   * until loaded, and the path then falls back to the list built into the app.
-   */
-  regions: JourneyRegion[];
   usingFixtures: boolean;
   offline: boolean;
   lastSyncedAt: string | null;
@@ -113,8 +105,6 @@ interface AppState {
    * network is gone. Empty until the experts publish, which is correct.
    */
   stories: PublishedStory[];
-  /** Hudhud's own story. Which chapters are sealed is the app's business. */
-  chapters: PublishedChapter[];
   feelings: Feeling[];
   feelingCards: FeelingCard[];
   heroes: Hero[];
@@ -164,7 +154,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [words, setWords] = useState<LearnerWord[]>([]);
   const [surahs, setSurahs] = useState<Map<number, Surah>>(new Map());
-  const [regions, setRegions] = useState<JourneyRegion[]>([]);
   const [usingFixtures, setUsingFixtures] = useState(false);
   const [offline, setOffline] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -173,7 +162,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [progress, setProgress] = useState<Map<string, WordProgress>>(new Map());
   const [gifts, setGifts] = useState<StoredGift[]>([]);
   const [stories, setStories] = useState<PublishedStory[]>([]);
-  const [chapters, setChapters] = useState<PublishedChapter[]>([]);
   const [feelings, setFeelings] = useState<Feeling[]>([]);
   const [feelingCards, setFeelingCards] = useState<FeelingCard[]>([]);
   const [heroes, setHeroes] = useState<Hero[]>([]);
@@ -297,19 +285,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (!cancelled) setSurahs(new Map(loaded.map((surah) => [surah.number, surah])));
       });
 
-      // The same for the places: without them the path still draws, in the
-      // names and colours the app was built with.
-      void loadRegions().then((loaded) => {
-        if (!cancelled) setRegions(loaded);
-      });
-
       // The content library, the same way: a story that has not arrived yet
       // costs the shelf one row, so nothing here holds up the path.
       void loadStories().then((loaded) => {
         if (!cancelled) setStories(loaded);
-      });
-      void loadChapters().then((loaded) => {
-        if (!cancelled) setChapters(loaded);
       });
       void loadFeelings().then((loaded) => {
         if (!cancelled) setFeelings(loaded);
@@ -582,7 +561,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setProgress(new Map());
     setSurahs(new Map());
     setHeroes([]);
-    setChapters([]);
     setGifts([]);
     heroesRef.current = [];
     rememberMet([]);
@@ -596,7 +574,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ready,
       words,
       surahs,
-      regions,
       usingFixtures,
       offline,
       lastSyncedAt,
@@ -613,7 +590,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       markGiftGiven: giveGift,
       restoreStreak: restore,
       stories,
-      chapters,
       feelings,
       feelingCards,
       heroes,
@@ -637,7 +613,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ready,
       words,
       surahs,
-      regions,
       usingFixtures,
       offline,
       lastSyncedAt,
@@ -654,7 +629,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       giveGift,
       restore,
       stories,
-      chapters,
       feelings,
       feelingCards,
       heroes,

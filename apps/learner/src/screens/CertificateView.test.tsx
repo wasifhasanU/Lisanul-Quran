@@ -46,14 +46,13 @@ const { AppProvider } = await import('../store/app.tsx');
 const { db, saveSettings } = await import('../store/db.ts');
 
 const finished: Finished = {
-  lessonId: 'region-hira-lesson-7',
-  lessonNumber: 7,
+  lessonId: 'lesson-100',
+  lessonNumber: 100,
   words: [],
-  region: 'hira',
-  regionName: { en: 'Cave Hira', bn: 'হেরা গুহা' },
-  leftTheRegion: true,
-  regionNumber: 1,
-  regionsInAll: 14,
+  milestone: true,
+  milestoneNumber: 10,
+  milestonesInAll: 10,
+  lastOfAll: true,
   perfect: false,
 };
 
@@ -74,7 +73,7 @@ async function open() {
     </AppProvider>,
   );
   // The heading is on the screen and on the sheet itself, so there are two.
-  await screen.findAllByText('Certificate of completion', {}, { timeout: 10_000 });
+  await screen.findAllByText('The path, completed', {}, { timeout: 10_000 });
 }
 
 describe('a certificate', () => {
@@ -139,7 +138,7 @@ describe('a certificate', () => {
     const sent = posted.mock.calls[0]![0] as Record<string, unknown>;
     expect(sent.to).toBe('parent@example.com');
     expect(sent.kind).toBe('certificate');
-    expect(sent.filename).toBe('certificate-hira.png');
+    expect(sent.filename).toBe('certificate-course.png');
     // The address and the picture, and nothing else: no progress, no words,
     // no identifier of any kind.
     expect(Object.keys(sent).sort()).toEqual([

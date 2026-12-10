@@ -117,7 +117,7 @@ describe('Hudhud', () => {
 
 describe('what he says', () => {
   it('has a line for every occasion, in both languages', () => {
-    for (const occasion of ['arrive', 'poke', 'locked', 'region', 'rested'] as const) {
+    for (const occasion of ['arrive', 'poke', 'locked', 'milestone', 'rested'] as const) {
       expect(says(occasion, 'en')).not.toBe('');
       expect(says(occasion, 'bn')).not.toBe('');
       expect(lineCount(occasion)).toBeGreaterThan(0);
@@ -130,12 +130,8 @@ describe('what he says', () => {
     expect(first).not.toBe(second);
   });
 
-  it('falls back to the general lines for a place with none of its own', () => {
-    expect(says('arrive', 'en', { region: 'hira' })).toBe(says('arrive', 'en'));
-  });
-
   it('carries no Arabic: anything Quranic comes from the database', () => {
-    for (const occasion of ['arrive', 'poke', 'locked', 'region', 'rested'] as const) {
+    for (const occasion of ['arrive', 'poke', 'locked', 'milestone', 'rested'] as const) {
       for (const language of ['en', 'bn'] as const) {
         for (let turn = 0; turn < lineCount(occasion); turn += 1) {
           expect(says(occasion, language, { turn })).not.toMatch(/[؀-ۿ]/);

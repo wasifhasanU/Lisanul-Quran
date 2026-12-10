@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { APP_NAME } from '../copy.ts';
-import { isWholeJourney, wholeJourneyName } from '../domain/certificate.ts';
+import { wholeCourseName } from '../domain/certificate.ts';
 import { citeAyah } from '../domain/citation.ts';
 import { giftName, litTokens, type Gift, type GiftKind } from '../domain/gifts.ts';
-import { regionNames } from '../domain/journey.ts';
 import { mayEmail, sharedName } from '../domain/learner.ts';
 import { renderCard } from '../share/card.ts';
 import { sendGift } from '../share/post.ts';
@@ -40,27 +39,23 @@ export function GiftFace({
   words: readonly LearnerWord[];
   language: Language;
 }) {
-  const { regions, settings } = useApp();
+  const { settings } = useApp();
 
   if (gift.ayah) {
     return <AyahCard ayah={gift.ayah} words={words} language={language} />;
   }
 
   const bn = language === 'bn';
-  const place = gift.region ? regionNames(gift.region, regions) : null;
   const written = sharedName(settings.details);
-  // The name card is the name: where one has been given it stands in place of
-  // the name of the place. Where none has, the card says so plainly rather
-  // than writing something nobody asked for.
+  // The name card is the name: where one has been given it stands at the top
+  // of the card. Where none has, the card says so plainly rather than writing
+  // something nobody asked for.
   const title =
     gift.kind === 'name'
       ? written || giftName(gift.kind, language)
-      : isWholeJourney(gift)
-        ? // Earned in the last place, but not for it.
-          wholeJourneyName(language)
-        : place
-          ? place[bn ? 'bn' : 'en']
-          : giftName(gift.kind, language);
+      : gift.kind === 'certificate'
+        ? wholeCourseName(language)
+        : giftName(gift.kind, language);
   const note =
     gift.kind === 'name' && !written
       ? bn
@@ -148,7 +143,7 @@ export function ShareGift({
   words: readonly LearnerWord[];
   language: Language;
 }) {
-  const { regions, surahs, settings } = useApp();
+  const { surahs, settings } = useApp();
   const [busy, setBusy] = useState<'none' | 'sharing' | 'sending'>('none');
   const [said, setSaid] = useState<string | null>(null);
   const bn = language === 'bn';
@@ -162,13 +157,12 @@ export function ShareGift({
 
   /** The card as a picture, exactly as it reads on screen. */
   const picture = async () => {
-    const place = gift.region ? regionNames(gift.region, regions) : null;
     const title =
       gift.kind === 'name'
         ? written || giftName(gift.kind, language)
-        : isWholeJourney(gift)
-          ? wholeJourneyName(language)
-          : (place?.[bn ? 'bn' : 'en'] ?? giftName(gift.kind, language));
+        : gift.kind === 'certificate'
+          ? wholeCourseName(language)
+          : giftName(gift.kind, language);
     return renderCard({
       shape: poster ? 'story' : 'square',
       ayah: gift.ayah && citation ? { ...litTokens(gift.ayah, words), citation } : undefined,

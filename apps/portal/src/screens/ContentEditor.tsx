@@ -9,7 +9,6 @@ import {
   deleteStoryAyah,
   loadContentComments,
   loadFeelings,
-  loadRegionKeys,
   saveContent,
   type ContentKind,
   type ContentRow,
@@ -59,7 +58,6 @@ export function ContentEditor({
   const [note, setNote] = useState('');
   const [noteWanted, setNoteWanted] = useState(false);
   const [feelings, setFeelings] = useState<Array<{ key: string; label_en: string }>>([]);
-  const [regions, setRegions] = useState<Array<{ key: string; name_en: string }>>([]);
 
   useEffect(() => {
     void loadContentComments(kind, row.id)
@@ -69,10 +67,6 @@ export function ContentEditor({
       void loadFeelings()
         .then(setFeelings)
         .catch(() => setFeelings([]));
-    if (kind === 'stories')
-      void loadRegionKeys()
-        .then(setRegions)
-        .catch(() => setRegions([]));
   }, [kind, row.id]);
 
   const value = (name: string): unknown =>
@@ -153,8 +147,6 @@ export function ContentEditor({
               value={value(field.name)}
               disabled={!mayEdit}
               feelings={feelings}
-              regions={regions}
-              openFromStart={c.openFromStart}
               onChange={(next) => set(field.name, next)}
             />
 
@@ -284,8 +276,6 @@ function Input({
   value,
   disabled,
   feelings,
-  regions,
-  openFromStart,
   onChange,
 }: {
   field: Field;
@@ -293,8 +283,6 @@ function Input({
   value: unknown;
   disabled: boolean;
   feelings: Array<{ key: string; label_en: string }>;
-  regions: Array<{ key: string; name_en: string }>;
-  openFromStart: string;
   onChange: (next: unknown) => void;
 }) {
   const { t } = useSession();
@@ -392,25 +380,6 @@ function Input({
         onChange={(event) => onChange(event.target.checked)}
         className="mt-1 h-4 w-4 accent-[color:var(--brand)]"
       />
-    );
-  }
-
-  if (field.kind === 'region') {
-    return (
-      <select
-        id={id}
-        disabled={disabled}
-        value={String(value ?? '')}
-        onChange={(event) => onChange(event.target.value === '' ? null : event.target.value)}
-        className={box}
-      >
-        <option value="">{openFromStart}</option>
-        {regions.map((region) => (
-          <option key={region.key} value={region.key}>
-            {region.name_en}
-          </option>
-        ))}
-      </select>
     );
   }
 
@@ -537,20 +506,6 @@ function fieldsFor(kind: ContentKind, c: ReturnType<typeof useSession>['t']['con
       { name: 'body_en', label: `${c.body} (EN)`, hint: c.bodyHint, kind: 'long' },
       { name: 'body_bn', label: `${c.body} (বাংলা)`, hint: c.bodyHint, kind: 'long' },
       { name: 'minutes', label: c.minutes, kind: 'number' },
-      { name: 'region', label: c.unlockedAt, kind: 'region' },
-    ];
-  }
-
-  if (kind === 'chapters') {
-    return [
-      { name: 'slug', label: c.slug, hint: c.slugHint, kind: 'text' },
-      { name: 'number', label: c.chapterNumber, hint: c.chapterNumberHint, kind: 'number' },
-      { name: 'title_en', label: `${c.title} (EN)`, kind: 'text' },
-      { name: 'title_bn', label: `${c.title} (বাংলা)`, kind: 'text' },
-      { name: 'body_en', label: `${c.scene} (EN)`, hint: c.bodyHint, kind: 'long' },
-      { name: 'body_bn', label: `${c.scene} (বাংলা)`, hint: c.bodyHint, kind: 'long' },
-      { name: 'region', label: c.openedBy, hint: c.openedByHint, kind: 'region' },
-      { name: 'is_ending', label: c.isEnding, hint: c.isEndingHint, kind: 'flag' },
     ];
   }
 

@@ -34,61 +34,62 @@ Based on Octalysis (lead with "White Hat" drives — meaning, accomplishment, ow
 2. **Mastery over activity.** XP comes mostly from words mastered (SRS), not from taps or time spent.
 3. **A kind streak.** One lesson a day keeps it. No guilt notifications. Broken streaks can be restored with **Hudhud Feathers** (see 3.7).
 4. **Cooperative for kids.** Family/friend streaks and team quests. Public leagues are **adults only and optional**.
-5. **Collections & ownership.** Root collection book, surahs lighting up, journey passport, gift vault, Heroes collection.
+5. **Collections & ownership.** Root collection book, surahs lighting up, gift vault, Heroes collection.
 6. **Never (especially for kids):** fake timers, "Hudhud is sad you left" guilt, pay-to-protect-streak, "share to unlock", any exit dark pattern.
 
 ---
 
 ## 3. Features
 
-### 3.1 The Journey Map (replaces units)
+### 3.1 The Path (replaces units)
 
-- **Remove units/sections from the map.** The whole app is **one long continuous path** from first lesson to last.
-- The path travels through **regions** — real, named places of Islamic significance (e.g. Cave Hira, the River Nile, Mount Tur).
-- **Each region's words match its place.** The place, its story and its ayahs teach the same words.
-- Each region has its own look (background, colours, ambient details).
-- **Course order:** ignore the old subject groups. **Learning order** (most common / easiest first) decides which words come when; places are chosen to fit those words. The narrative frame (3.2) makes jumping between eras/lands feel natural.
-- **Start region:** Cave Hira — اقْرَأْ ("Read") is the first word revealed, and the first lesson of a reading app.
+- **No units, no sections, no levels.** The whole app is **one long continuous path** from
+  the first lesson to the last, numbered straight through, so how far along a learner is
+  is a single number.
+- **Course order: pure frequency.** The commonest words of the Quran come first — that is
+  what makes the Quran open up fastest. The one qualification is that the top of a plain
+  frequency list is almost entirely particles and pronouns, so the words run in three
+  streams (particles and pronouns / nouns and the rest / verbs), each in frequency order,
+  merged proportionally. Every stretch of the path has something to picture, and inside
+  each kind the commonest still arrives first.
+- **The order is frozen.** Once a word's position is written down
+  (`scripts/seed-import/data/word-order.json`) it never moves again. A newly published
+  word goes on the end of the path, however common it is: a learner who has walked a
+  stretch of path keeps it exactly as they left it.
+- **Progress belongs to the word, not the lesson.** A lesson counts as finished when it
+  was finished under its own id, *or* when every word in it is already in the learner's
+  word bank. That is what carries a learner across a change to the course: their place on
+  the path is the first lesson that still holds a word they have not learned.
+- **Milestones every ten lessons.** A plain special node on the path — larger, ringed in
+  gold, with no name and no place attached to it. Reaching one plays a celebration with
+  Hudhud there to meet it, and may award a gift (an ayah card, a feather).
+- **The look:** the app's own emerald night (`#0B241B`) with the khatam pattern behind it.
+  A cream trail, gold-rimmed khatam nodes, and the walked part of the trail in gold.
 
-**Region examples (draft — verify every word against the corpus + Tanzil):**
+### 3.2 Hudhud on the path
 
-| Region | Why it matters | Anchor ayahs | Example words |
-|---|---|---|---|
-| Cave Hira (Jabal al-Nour) | First revelation | 96:1–5 | اقْرَأْ، رَبّ، خَلَقَ، عَلَّمَ، قَلَم |
-| Cave Thawr | Hijrah — "don't grieve, Allah is with us" | 9:40 | غَار، صَاحِب، حَزِنَ، مَعَ |
-| River Nile | Baby Musa placed in the river | 28:7 | أُمّ، يَمّ، أَلْقَى، خَافَ |
-| Mount Tur (Sinai) | Musa sees the fire; Allah speaks to him | 20:10, 7:143, 4:164 | جَبَل، نَار، كَلَّمَ |
-| The Red Sea | The sea is split; Firaun drowns | 2:50 | بَحْر، فَرَقَ، أَغْرَقَ |
-| The Kaaba, Makkah | Ibrahim & Ismail raise its foundations | 2:127 | بَيْت، رَفَعَ، قَوَاعِد |
-| Sheba (Saba) | Hudhud's own story | 27:20–44 | نَبَأ، عَرْش، شَمْس |
-
-**Open task for Claude Code:** propose a method for mapping the word list (learning order) onto regions using corpus data (e.g. which region's anchor ayahs contain which words), with a dry run before changing anything.
-
-### 3.2 Storyline — Hudhud's Journey
-
-- The whole app is **Hudhud's journey**, and the learner travels with him.
-- Frame: in the Quran, Hudhud is a traveller who brings back news (27:22). In our story he is on a quest to gather "news" from different lands and eras.
-- **Each region unlocks the next story chapter** (short scene, visuals, narration).
-- **The ending stays hidden** until the learner finishes the whole journey.
+- Hudhud walks the path with the learner and waits at the lesson they are on.
 - **Movement:**
-  - **Walks** along the path between levels inside a region.
-  - **Flies** between regions (short cutscene over mountains/desert/river, lands in the new place).
-  - **Celebration flights** on big moments (region complete, perfect score).
-- Mascot art: Hudhud images are being made by Wasif (Gemini). Use placeholders until assets arrive.
+  - **Walks / hops** from one lesson to the next as the learner finishes one.
+  - **Celebrates** at a milestone, and does a fly-past on a perfect lesson.
+- He says a short line at a stop — general encouragement, never anything Quranic. He does
+  not quote, translate, gloss or name a word; everything a learner reads that belongs to
+  the Quran comes from the database, written by the people in the portal.
+- Mascot art: cut from the finished character drawing (`assets/hudhud/raw/hero.jpeg`) into
+  a rigged puppet — see `apps/learner/src/ui/hudhud/`.
 
 ### 3.3 Gifts of the Quran
 
 Digital, and always **connected to what the learner just learned**.
 
 - **Ayah cards** — calligraphy card of an ayah containing the words just learned, those words highlighted.
-- **Region souvenirs** — a stamp/postcard per region, collected in a **Journey Passport**.
 - **Name in calligraphy** — one-time special gift at a big milestone.
 - **Wallpapers / posters** — of an ayah they now understand. Downloadable.
-- **Certificates** — region complete / journey complete. Printable PDF with the learner's name, emailed.
+- **Certificate** — one, for walking the whole path. Printable PDF with the learner's name, emailed.
 - **Gifts to give** — some milestones reward something to send to a friend/family (ayah card, free lesson invite).
 - **Hudhud Feathers** (streak restores) can also be gifts — see 3.7.
 
-**Earned by:** completing specific levels/regions, challenges, and good app behaviour (consistency, returning, practising properly).
+**Earned by:** reaching milestones, challenges, and good app behaviour (consistency, returning, practising properly).
 
 **Where they live:** an in-app **Gift Vault**. Email is only for big ones (certificates, posters).
 
@@ -102,7 +103,7 @@ Digital, and always **connected to what the learner just learned**.
 ### 3.4 Stories Library
 
 - Real stories from the Quran, seerah, Sahaba, and later Islamic history — motivational, sad, powerful, moving (all of them).
-- Also **unlock along the journey** (e.g. reaching the Nile unlocks the story of Musa's mother).
+- **Unlock along the path** — one story a milestone, in the stories' own order.
 - Short: 2–3 minutes. Read or listen (narration). Illustrated scenes.
 - Words the learner has already learned are **highlighted** inside the story's ayahs.
 
@@ -128,7 +129,7 @@ Digital, and always **connected to what the learner just learned**.
 
 - One lesson a day keeps the streak.
 - **Hudhud Feathers** restore a broken streak (like Snapchat restores):
-  - **Earned only** (region complete, perfect week, helping a friend, etc.). **Never bought.**
+  - **Earned only** (milestone reached, perfect week, helping a friend, etc.). **Never bought.**
   - Hold max **2–3** at a time.
   - **One feather covers a whole gap of up to ~7 days** (covers illness, travel, menses with a single feather).
   - Must be used **within a few days** of the streak breaking, or the chance expires.
@@ -145,7 +146,7 @@ Digital, and always **connected to what the learner just learned**.
 
 We do the research; alems are the **final safety check**, not the editors.
 
-- **Every** content item (story, ayah card, feelings card, hero story, region pairing) carries its source:
+- **Every** content item (story, ayah card, feelings card, hero story, word meaning) carries its source:
   - Ayahs: surah:ayah + exact Arabic from Tanzil.
   - Hadith: collection + number + grading. **Sahih/hasan only.**
   - Seerah/history: named book or scholar.
@@ -155,7 +156,7 @@ We do the research; alems are the **final safety check**, not the editors.
 
 ## 5. Visual rules
 
-- **No faces** for prophets or Sahaba. Use scenes, places, silhouettes-free compositions, and Hudhud as narrator.
+- **No faces** for prophets or Sahaba. Use scenes, silhouettes-free compositions, and Hudhud as narrator.
 - Keep the current premium design system (emerald / ivory / gold, Amiri Quran for Arabic, Tiro Bangla / Hind Siliguri for Bangla).
 - Fun and "superfun" through animation, Hudhud's reactions and celebrations — not through cheap visuals.
 
@@ -171,28 +172,26 @@ Ayah Lens, "Understand your salah" path, placement test, root detective game, da
 
 ## 8. Build order
 
-**Phase 1 — Journey map**
-- Remove units/sections; one continuous path.
-- Regions table (name, place, anchor ayahs, theme/colours) + region backgrounds.
-- Reorder words into regions by learning order matched to anchor ayahs (backup first). Start at Cave Hira.
-- Hudhud walks between levels, flies between regions (cutscene), celebration flight. Placeholder art until real assets arrive.
+**Phase 1 — The path**
+- Remove units/sections/levels; one continuous path.
+- Order the words by frequency in three interleaved streams, and freeze that order
+  (backup first).
+- A milestone node every ten lessons, with a celebration on reaching one.
+- Hudhud walks and hops from lesson to lesson, celebrates at a milestone, and flies past
+  on a perfect lesson.
 
 **Phase 2 — Streak, feathers, gifts**
 - Kind streak (one lesson/day, no guilt notifications).
 - Hudhud Feathers with the rules in 3.7.
-- Gift Vault + gift triggers; ayah cards (words highlighted), region souvenirs + Journey Passport, wallpapers.
+- Gift Vault + gift triggers; ayah cards (words highlighted), milestone feathers, wallpapers.
 - Native share sheet on every gift, with kids' sharing rules.
 
 **Phase 3 — Content systems (stories, feelings jar, heroes)**
 - Schema with source fields + `draft → ready_for_review → published` status.
 - Portal screens to add/review/publish this content.
-- Learner UI: Stories library (+ unlock by region, learned-word highlighting), Feelings Jar, Heroes collection + "You remind me of…" triggers.
+- Learner UI: Stories library (+ unlock by milestone, learned-word highlighting), Feelings Jar, Heroes collection + "You remind me of…" triggers.
 - Learner shows published content only; empty states until content is published.
 
-**Phase 4 — Storyline**
-- Story chapters per region (unlock on region complete), hidden ending.
-- Built so chapter text/art can be added later from the portal.
-
-**Phase 5 — Certificates & email**
+**Phase 4 — Certificates & email**
 - Certificates (PDF with name), name-in-calligraphy gift, posters by email.
 - Parent email + consent for kids' accounts.

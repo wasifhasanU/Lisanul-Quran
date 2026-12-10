@@ -34,16 +34,16 @@ const { db, saveSettings } = await import('../store/db.ts');
 const score: LessonScore = { correct: 5, wrong: 0, newWords: 5 };
 
 const finished: Finished = {
-  lessonId: 'region-hira-lesson-7',
-  lessonNumber: 7,
+  lessonId: 'lesson-50',
+  lessonNumber: 50,
   words: [],
-  region: 'hira',
-  regionName: { en: 'Cave Hira', bn: 'হেরা গুহা' },
-  leftTheRegion: true,
-  regionNumber: 1,
-  regionsInAll: 14,
-  perfect: true,
+  milestone: true,
+  milestoneNumber: 5,
+  milestonesInAll: 10,
+  lastOfAll: false,
+  perfect: false,
 };
+
 
 const gifts = giftsFor(finished, new Date('2026-12-08T09:00:00Z'));
 
@@ -78,15 +78,15 @@ describe('the end of a lesson', () => {
   it('shows one gift, and leaves the rest in the vault', async () => {
     await show();
     expect(screen.getByTestId('lesson-gifts')).toBeTruthy();
-    expect(screen.getByText('Souvenir')).toBeTruthy();
-    // The feather and the certificate for the same place: counted here and
-    // opened in the vault, not stacked on top of each other.
-    expect(screen.getByText(/2 more waiting in your Gift Vault/)).toBeTruthy();
+    expect(screen.getAllByText('Hudhud feather').length).toBeGreaterThan(0);
+    // The name in calligraphy, earned at the same halfway milestone: counted
+    // here and opened in the vault, not stacked on top of each other.
+    expect(screen.getByText(/1 more waiting in your Gift Vault/)).toBeTruthy();
   });
 
   it('offers to share it, and asks nothing in return', async () => {
     await show();
-    const share = screen.getByTestId('share-souvenir-hira');
+    const share = screen.getByTestId('share-feather-lesson-50');
     expect(share.textContent).toContain('Share');
     // Nothing on this screen is locked behind sharing: the way on is the same
     // button it always is.

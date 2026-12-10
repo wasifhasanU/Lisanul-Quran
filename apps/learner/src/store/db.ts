@@ -3,8 +3,6 @@ import type {
   Feeling,
   FeelingCard,
   Hero,
-  JourneyRegion,
-  PublishedChapter,
   PublishedStory,
   Surah,
 } from '@lisanul/shared';
@@ -98,12 +96,6 @@ export interface StoredGift extends Gift {
    * existed. Who it went to is deliberately not here — see `domain/giving.ts`.
    */
   givenAt?: string | null;
-}
-
-export interface CachedRegion {
-  key: string;
-  region: JourneyRegion;
-  cachedAt: string;
 }
 
 /**
@@ -200,13 +192,11 @@ const db = new Dexie('lisanul-quran') as Dexie & {
   stats: EntityTable<Stats, 'id'>;
   words: EntityTable<CachedWord, 'id'>;
   surahs: EntityTable<CachedSurah, 'number'>;
-  regions: EntityTable<CachedRegion, 'key'>;
   gifts: EntityTable<StoredGift, 'id'>;
   stories: EntityTable<CachedContent<PublishedStory>, 'id'>;
   feelings: EntityTable<CachedContent<Feeling>, 'id'>;
   feelingCards: EntityTable<CachedContent<FeelingCard>, 'id'>;
   heroes: EntityTable<CachedContent<Hero>, 'id'>;
-  chapters: EntityTable<CachedContent<PublishedChapter>, 'id'>;
   metHeroes: EntityTable<MetHero, 'slug'>;
   savedCards: EntityTable<SavedCard, 'id'>;
   audio: EntityTable<CachedAudio, 'key'>;
@@ -274,6 +264,17 @@ db.version(9).stores({
   circle: 'id',
   circleState: 'id',
   circleQueue: 'day',
+});
+
+// The places and Hudhud's chapters, dropped when the path became plain. Both
+// held nothing but a cache of what the server already has, so dropping the
+// tables loses a learner nothing — and leaving them would keep several
+// megabytes of paintings' worth of rows on the device for no reader. Earlier
+// versions stay exactly as they were; Dexie removes a table by being given
+// null for it, so an install at any version upgrades cleanly.
+db.version(10).stores({
+  regions: null,
+  chapters: null,
 });
 
 export { db };
@@ -422,7 +423,7 @@ export async function markGiftGiven(id: string, when: Date): Promise<void> {
 // The content library on the device
 // ---------------------------------------------------------------------------
 
-type ContentTable = 'stories' | 'feelings' | 'feelingCards' | 'heroes' | 'chapters';
+type ContentTable = 'stories' | 'feelings' | 'feelingCards' | 'heroes';
 
 /** Replaces what is cached for one kind: the library is small and whole. */
 export async function cacheContent<T extends { id?: string; key?: string }>(
@@ -537,23 +538,6 @@ export async function cacheSurahs(surahs: readonly Surah[]): Promise<void> {
   await db.surahs.bulkPut(surahs.map((surah) => ({ number: surah.number, surah, cachedAt })));
 }
 
-/**
- * The journey's regions, cached like the words.
- *
- * The path is drawn from them — a place's name, and the colours its stretch is
- * drawn in — so they have to be on the device for the path to look like itself
- * on a plane (CLAUDE.md rule 5).
- */
-export async function cacheRegions(regions: readonly JourneyRegion[]): Promise<void> {
-  const cachedAt = new Date().toISOString();
-  await db.regions.bulkPut(regions.map((region) => ({ key: region.key, region, cachedAt })));
-}
-
-export async function getCachedRegions(): Promise<JourneyRegion[]> {
-  const rows = await db.regions.toArray();
-  return rows.map((row) => row.region).sort((a, b) => a.number - b.number);
-}
-
 export async function getCachedSurahs(): Promise<Surah[]> {
   const rows = await db.surahs.toArray();
   return rows.map((row) => row.surah);
@@ -614,7 +598,6 @@ export async function clearAll(): Promise<void> {
     db.stats.clear(),
     db.words.clear(),
     db.surahs.clear(),
-    db.regions.clear(),
     db.gifts.clear(),
     db.audio.clear(),
     db.stories.clear(),
@@ -623,7 +606,6 @@ export async function clearAll(): Promise<void> {
     db.heroes.clear(),
     db.metHeroes.clear(),
     db.savedCards.clear(),
-    db.chapters.clear(),
     db.meta.clear(),
     db.circle.clear(),
     db.circleState.clear(),

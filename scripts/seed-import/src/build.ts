@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import type { FormMatch } from '@lisanul/shared/arabic';
 import { GROUP_SIZE, SUBJECTS, SUBJECTS_TO_FILL, type SubjectSource } from '@lisanul/shared/course';
-import { JOURNEYS, REGIONS, type AyahRange, type Region } from '@lisanul/shared/regions';
 import {
   buckwalterToArabic,
   hasHarakat,
@@ -19,18 +18,9 @@ import {
   WORDS_PER_LESSON,
 } from './config.ts';
 import { chooseExample } from './example.ts';
-import { readFrozen, settledRegions } from './frozen.ts';
-import {
-  anchorsFirst,
-  anchorWords,
-  blockSizes,
-  fitRegions,
-  learningOrder,
-  openingWords,
-  placesPerWord,
-  type Fit,
-} from './journey.ts';
-import { skeleton, wordIdentity } from './forms.ts';
+import { readFrozen, settledUpTo } from './frozen.ts';
+import { learningOrder } from './order.ts';
+import { wordIdentity } from './forms.ts';
 import { countVocabulary, type Entry } from './frequency.ts';
 import {
   AGREEMENT_THRESHOLD,
@@ -104,14 +94,7 @@ export interface SeedWord {
    * the key the import makes a database level from.
    */
   section: string;
-  /**
-   * The region of the journey this word is taught in, and where that region
-   * comes in the journey. Empty for the unpublished sets, which are not on
-   * the path at all. See journey.ts for how a word gets its region.
-   */
-  region: string;
-  region_number: number;
-  /** What the unit inside that section is called — the region's name. */
+  /** What the unit inside that section is called. Empty on the path, which has no units. */
   unit_name_en: string;
   unit_name_bn: string;
   /**
@@ -159,40 +142,10 @@ export interface SeedWord {
   low_agreement: boolean;
 }
 
-/**
- * A region of the journey, as the import writes it.
- *
- * The place, its anchor ayahs and its colours come from the shared region
- * list; `number` is where the journey actually goes, which the words decide
- * (journey.ts). The counts record how well the place fits the words it got,
- * so the fit can be read rather than taken on trust.
- */
-export interface SeedRegion {
-  key: string;
-  number: number;
-  name_en: string;
-  name_bn: string;
-  about_en: string;
-  about_bn: string;
-  anchor_ayahs: AyahRange[];
-  theme: Region['theme'];
-  /** Which journey this place belongs to, from 1. */
-  journey: number;
-  /** Taught words in this region. */
-  words: number;
-  /** How many of them its anchor ayahs contain. */
-  anchor_matched: number;
-  /** How many of its anchor words the course teaches anywhere. */
-  anchor_available: number;
-  sources: Record<string, string>;
-}
-
 export interface Dataset {
   generated_at: string;
   import_version: string;
   words: SeedWord[];
-  /** The journey's regions, in the order the path travels through them. */
-  regions: SeedRegion[];
   /** The 114 surah names, so a card can cite "Al-Ikhlas 112:2". */
   surahs: SeedSurah[];
   notes: string[];
@@ -390,8 +343,6 @@ export function buildDataset(): Dataset {
       // taught words by composeCourse below, and for the other two sets by
       // the plain units of ten they keep.
       section: set === 'level-1' ? '' : set,
-      region: '',
-      region_number: 0,
       unit_name_en: '',
       unit_name_bn: '',
       subject: '',
@@ -475,11 +426,8 @@ export function buildDataset(): Dataset {
     pool.push(candidate);
   }
 
-  // Which words are taught, where on the journey they sit, and what they are
-  // about. The anchors come straight from the corpus: which of a region's
-  // ayahs hold which lemma.
-  const anchors = anchorWords(all, IMPORT_VERSION);
-  const course = composeJourney(pool, anchors);
+  // Which words are taught, in what order, and what they are about.
+  const course = composeCourse(pool);
   const level1 = course.words;
 
   // --- Building blocks: the attached prefixes and suffixes -------------------
@@ -520,7 +468,6 @@ export function buildDataset(): Dataset {
     generated_at: new Date().toISOString(),
     import_version: IMPORT_VERSION,
     words: [...level1, ...buildingBlocks, ...variants],
-    regions: course.regions,
     surahs: surahNames.surahs,
     notes,
   };
@@ -531,36 +478,18 @@ export function buildDataset(): Dataset {
 }
 
 /**
- * Puts the taught words on the journey.
+ * Puts the taught words in the order they are met.
  *
- * There are no levels or units any more: the course is one continuous path
- * through named places (spec 3.1). What decides when a word is taught is still
- * how common and how simple it is; what decides where it is taught is which
- * place's ayahs hold it. journey.ts explains the method and does the work —
- * this function feeds it the words and writes the result onto them.
+ * There are no levels, units or places: the course is one continuous path.
+ * What decides when a word is taught is how common it is — order.ts explains
+ * the method and does the work, and this function feeds it the words and
+ * writes the result onto them.
  *
- * Nothing here reads or changes a word's content. It decides which region a
- * word sits in and in what order, and what it is about — and the subject is
- * always stored unconfirmed, for an expert to settle.
+ * Nothing here reads or changes a word's content. It decides where a word
+ * sits on the path, and what it is about — and the subject is always stored
+ * unconfirmed, for an expert to settle.
  */
-/** One place on the path, with the words it teaches. */
-interface Stretch {
-  region: Region;
-  /** Where it comes on the path, from 1. */
-  number: number;
-  words: SeedWord[];
-  openingKeys: Set<string>;
-  /**
-   * How this run matched the place to its words. Absent for a stretch read
-   * back from the frozen path, which is never matched again.
-   */
-  fit: Fit | null;
-}
-
-function composeJourney(
-  pool: SeedWord[],
-  anchors: ReadonlyMap<string, ReadonlySet<string>>,
-): { words: SeedWord[]; regions: SeedRegion[]; notes: string[] } {
+function composeCourse(pool: SeedWord[]): { words: SeedWord[]; notes: string[] } {
   const notes: string[] = [];
   const concepts = loadCorpusConcepts();
 
@@ -578,36 +507,13 @@ function composeJourney(
 
   let taught = pool.slice(0, WORD_COUNT);
   const spare = pool.slice(WORD_COUNT);
-  /** Words that left the course to make room for one the journey needs. */
+  /** Words that left the course to make room for another. */
   const dropped: SeedWord[] = [];
-
-  // The journey opens at Cave Hira, where the first word given was اقْرَأْ, so
-  // the word for reading is taught whatever its frequency rank — it is the
-  // 719th commonest, well below the cut. The least frequent word in the course
-  // stands down to keep the count where it was. Its card still says only what
-  // the sources say: the corpus lemma, and the gloss the occurrences voted on.
-  const reading = spare.find((w) => w.sources.arabic?.includes('"qara>a"'));
-  if (reading) {
-    const standingDown = [...taught].sort(byFrequency).at(-1);
-    if (standingDown) dropped.push(standingDown);
-    taught = taught.filter((w) => w.import_key !== standingDown?.import_key);
-    taught.push(reading);
-    notes.push(
-      `Brought in for Cave Hira: ${reading.arabic} (${reading.quran_count} occurrences, ` +
-        `rank ${pool.indexOf(reading) + 1}) — the journey opens on the first word given. ` +
-        (standingDown ? `${standingDown.arabic} (${standingDown.quran_count}) stood down.` : ''),
-    );
-  } else {
-    notes.push(
-      'WARNING: the corpus lemma for reading (qara>a) is not among the candidates, ' +
-        'so Cave Hira cannot open on it. An expert should be asked.',
-    );
-  }
 
   // A subject with only a handful of words is filled from further down the
   // frequency list, and the least frequent everyday words make way, so the
-  // course stays the size it was. The subject no longer groups the path, but
-  // it is still what the root book and the portal sort by.
+  // course stays the size it was. The subject does not group the path, but it
+  // is still what the root book and the portal sort by.
   const taken = new Set<string>();
   const added: SeedWord[] = [];
 
@@ -615,7 +521,7 @@ function composeJourney(
     const have = taught.filter((w) => w.subject === key).length;
     if (have >= GROUP_SIZE) continue;
     const extra = spare
-      .filter((w) => w.subject === key && !taken.has(w.import_key) && w !== reading)
+      .filter((w) => w.subject === key && !taken.has(w.import_key))
       .sort(byFrequency)
       .slice(0, GROUP_SIZE - have);
     for (const word of extra) taken.add(word.import_key);
@@ -628,242 +534,69 @@ function composeJourney(
     taught = taught.filter((w) => !giving.has(w.import_key));
   }
 
-  // --- each place's own opening lesson -------------------------------------
+  // --- the order they are met in -------------------------------------------
   //
-  // One lesson of the words that belong to this place and hardly anywhere
-  // else. They are picked from every candidate the sources could gloss, not
-  // only from the five hundred frequency would have taught, because a place's
-  // own words are nearly always rare ones — so some are brought into the
-  // course here, and the least frequent everyday words stand down to keep the
-  // course the size it is.
-  const places = placesPerWord(anchors);
-  const opening = new Map<string, SeedWord[]>();
-  const claimed = new Set<string>();
-  if (reading) claimed.add(reading.import_key);
-
-  for (const region of REGIONS) {
-    const chosen = openingWords(
-      region.key,
-      anchors,
-      places,
-      pool,
-      claimed,
-      region.key === REGIONS[0]!.key && reading ? WORDS_PER_LESSON - 1 : WORDS_PER_LESSON,
-    );
-    // Cave Hira opens the journey, and اقْرَأْ opens Cave Hira.
-    const lesson = region.key === REGIONS[0]!.key && reading ? [reading, ...chosen] : chosen;
-    for (const word of lesson) claimed.add(word.import_key);
-    opening.set(region.key, lesson);
-  }
-
-  const broughtIn = [...opening.values()]
-    .flat()
-    .filter((word) => !taught.includes(word) && word !== reading);
-  if (broughtIn.length > 0) {
-    const everyday = taught
-      .filter((w) => w.subject === 'everyday' && !claimed.has(w.import_key))
-      .sort(byFrequency);
-    const giving = new Set(everyday.slice(-broughtIn.length).map((w) => w.import_key));
-    dropped.push(...taught.filter((w) => giving.has(w.import_key)));
-    taught = taught.filter((w) => !giving.has(w.import_key));
-    taught.push(...broughtIn);
-    notes.push(
-      `Brought in for the places' own opening lessons: ${broughtIn.length} — ` +
-        broughtIn.map((w) => w.arabic).join(' '),
-    );
-  }
-
-  // --- the order the rest are met in ---------------------------------------
-
-  // ٱللَّه leads what is left, found by its letters so that the spelling of the
-  // alef cannot miss it.
-  const openers = ['ٱللَّه', 'رَبّ']
-    .map((arabic) => taught.find((w) => skeleton(w.arabic) === skeleton(arabic)))
-    .filter((w): w is SeedWord => w !== undefined && !claimed.has(w.import_key));
-
-  const rest = taught.filter((w) => !claimed.has(w.import_key));
-  const order = learningOrder(rest, openers);
-
-  // --- cut into regions ----------------------------------------------------
-  //
-  // Only the places no frozen file has settled are arranged here. Once a
-  // stretch of path is written down in data/journey-order.json it is read back
-  // as it stands, because a learner has walked it (see frozen.ts).
+  // Only what the frozen file has not settled is arranged here. Once a word's
+  // place is written down in data/word-order.json it is read back as it
+  // stands, because a learner has walked it (see frozen.ts).
 
   const frozen = readFrozen();
-  const settled = settledRegions(frozen);
-  const openRegions = REGIONS.filter((region) => !settled.has(region.key));
-  const byKey = new Map(taught.map((word) => [word.import_key, word]));
+  const order = learningOrder(taught);
 
-  const stretches: Stretch[] = [];
+  const settled: SeedWord[] = [];
+  const fresh: SeedWord[] = [];
+  for (const word of order) {
+    if (frozen && word.import_key in frozen.words) settled.push(word);
+    else fresh.push(word);
+  }
+  settled.sort((a, b) => frozen!.words[a.import_key]! - frozen!.words[b.import_key]!);
 
-  if (frozen) {
-    for (const place of frozen.regions) {
-      const region = REGIONS.find((r) => r.key === place.key);
-      if (!region) {
-        notes.push(`The frozen path names a place this build does not have: ${place.key}.`);
-        continue;
-      }
-      const mine = Object.entries(frozen.words)
-        .filter(([, where]) => where.region === place.key)
-        .sort(([, a], [, b]) => a.sort_order - b.sort_order)
-        .map(([key]) => byKey.get(key))
-        .filter((word): word is SeedWord => word !== undefined);
-      stretches.push({
-        region,
-        number: place.number,
-        words: mine,
-        openingKeys: new Set((opening.get(place.key) ?? []).map((w) => w.import_key)),
-        fit: null,
-      });
-    }
+  // A settled word keeps the position it was frozen at, gaps and all — a gap
+  // is a word that was taught then and is not published now, and closing it
+  // would move everything after it. New words go on the end, after the last
+  // settled position, in learning order.
+  for (const word of settled) word.sort_order = frozen!.words[word.import_key]!;
+  let position = settledUpTo(frozen);
+  for (const word of fresh) word.sort_order = ++position;
+
+  for (const word of taught) {
+    word.section = 'journey';
+    word.unit_number = Math.floor((word.sort_order - 1) / WORDS_PER_LESSON) + 1;
+    word.unit_name_en = '';
+    word.unit_name_bn = '';
+    word.sources.order =
+      `${stamp('corpus')} — taught in order of how often the word stands in the Quran, with ` +
+      'particles, nouns and verbs interleaved so no stretch of the path is all of one kind' +
+      (frozen && word.import_key in frozen.words
+        ? `; settled on ${frozen.frozen_at.slice(0, 10)} and does not move`
+        : '');
   }
 
-  // Whatever the frozen path does not name is free to be arranged — but only
-  // into places it has not settled. With no new place to go to, a newly
-  // published word waits off the path rather than displacing anyone.
-  const free = order.filter((word) => !frozen || !(word.import_key in frozen.words));
-
-  if (openRegions.length > 0) {
-    const sizes = blockSizes(free.length, openRegions.length, WORDS_PER_LESSON);
-    const blocks: SeedWord[][] = [];
-    let cursor = 0;
-    for (const size of sizes) {
-      blocks.push(free.slice(cursor, cursor + size));
-      cursor += size;
-    }
-
-    // A journey's first and last places are chosen, not computed: the path
-    // opens where the first word was read and closes where Hudhud flew home
-    // with the news. Everything between them is settled by the words.
-    //
-    // The pins are on the open stretch as a whole — its first block and its
-    // last — which is exactly right while one journey is being arranged at a
-    // time, and is the only way it is used.
-    const pinned = new Map<number, string>();
-    const startsHere = JOURNEYS.find((j) => openRegions.some((r) => r.key === j.opens));
-    const endsHere = JOURNEYS.find((j) => openRegions.some((r) => r.key === j.closes));
-    if (startsHere) pinned.set(0, startsHere.opens);
-    if (endsHere) pinned.set(blocks.length - 1, endsHere.closes);
-
-    const fits = fitRegions(blocks, anchors, openRegions, pinned, taught);
-    const from = stretches.length;
-    for (const fit of fits) {
-      const region = REGIONS.find((r) => r.key === fit.regionKey)!;
-      const anchored = anchors.get(region.key) ?? new Set<string>();
-      const lesson = opening.get(region.key) ?? [];
-      stretches.push({
-        region,
-        number: from + fit.block + 1,
-        words: [...lesson, ...anchorsFirst(blocks[fit.block]!, anchored)],
-        openingKeys: new Set(lesson.map((w) => w.import_key)),
-        fit,
-      });
-    }
-  } else if (free.length > 0) {
+  if (frozen && fresh.length > 0) {
     notes.push(
-      `${free.length} word(s) are published but not on the path: every place is settled, and ` +
-        'a settled place never takes a new word (see src/frozen.ts). They go on the path when ' +
-        'a new region or journey is added.',
+      `${fresh.length} word(s) newly published since the path was settled on ` +
+        `${frozen.frozen_at.slice(0, 10)}: they go on the end, after position ` +
+        `${settledUpTo(frozen)}, rather than displacing anyone (see src/frozen.ts).`,
     );
-  }
-
-  // --- write it onto the words ---------------------------------------------
-
-  let position = 0;
-  const regions: SeedRegion[] = [];
-
-  for (const stretch of stretches) {
-    const { region, number, words, openingKeys, fit } = stretch;
-    const anchored = anchors.get(region.key) ?? new Set<string>();
-    const lesson = opening.get(region.key) ?? [];
-
-    for (const word of words) {
-      word.section = 'journey';
-      word.region = region.key;
-      word.region_number = number;
-      word.unit_number = number;
-      word.unit_name_en = region.name_en;
-      word.unit_name_bn = region.name_bn;
-      word.sort_order = ++position;
-      word.sources.region =
-        `${stamp('corpus')} / ${stamp('tanzil')} — taught at ${region.name_en} ` +
-        (openingKeys.has(word.import_key)
-          ? `in the place's own opening lesson: the corpus puts this word in ` +
-            `${region.anchors.map(describeRange).join(', ')}, and in few of the journey's ` +
-            `other places`
-          : anchored.has(word.import_key)
-            ? `because the corpus puts this word in its anchor ayahs ` +
-              `(${region.anchors.map(describeRange).join(', ')})`
-            : `because its place in the learning order falls in that stretch of the path; ` +
-              `the place was chosen for the words around it`) +
-        (fit
-          ? ''
-          : `; the path was settled on ${frozen!.frozen_at.slice(0, 10)} and does not move`);
-    }
-
-    // For a settled stretch there is no fresh match to quote, so what it holds
-    // of its own anchor vocabulary is counted from the words themselves.
-    const here = words.filter((word) => anchored.has(word.import_key)).length;
-    const reach = [...anchored].filter((key) => byKey.has(key)).length;
-
-    regions.push({
-      key: region.key,
-      number,
-      name_en: region.name_en,
-      name_bn: region.name_bn,
-      about_en: region.about_en,
-      about_bn: region.about_bn,
-      anchor_ayahs: region.anchors,
-      theme: region.theme,
-      words: words.length,
-      journey: region.journey,
-      anchor_matched: fit ? fit.matched + lesson.length : here,
-      anchor_available: fit ? fit.available : reach,
-      sources: {
-        anchor_ayahs: `${stamp('tanzil')} — ${region.anchors.map(describeRange).join(', ')}`,
-        opening_lesson:
-          `${stamp('corpus')} — ${lesson.length} words the corpus puts in these ayahs and in ` +
-          "few of the journey's other places, taught as this place's first lesson: " +
-          lesson.map((w) => w.arabic).join(' '),
-        fit: fit
-          ? `${stamp('corpus')} — of the ${fit.available} words the course teaches that stand ` +
-            `in these ayahs, ${fit.matched + lesson.length} are taught here ` +
-            `(the rest of the stretch matched this place at ${Math.round(fit.share * 100)}% of ` +
-            'its weighted anchor vocabulary); past the opening lesson the words were not moved ' +
-            'to suit the place'
-          : `${stamp('corpus')} — settled on ${frozen!.frozen_at.slice(0, 10)} and authored ` +
-            `since: ${here} of the ${reach} words the course teaches that stand in these ayahs ` +
-            'are taught here. Nothing on this stretch moves again, because learners have ' +
-            'walked it (see src/frozen.ts).',
-      },
-    });
   }
 
   const words = [...taught].sort((a, b) => a.sort_order - b.sort_order);
 
   const count = (type: string) => words.filter((w) => w.word_type === type).length;
   notes.push(
-    `The journey: ${words.length} words in ${regions.length} regions, one continuous path of ` +
-      `${Math.ceil(words.length / WORDS_PER_LESSON)} lessons. No levels, no units.`,
+    `The path: ${words.length} words in one continuous run of ` +
+      `${Math.ceil(words.length / WORDS_PER_LESSON)} lessons. No levels, no units, no places.`,
   );
   notes.push(
     `  word kinds, interleaved so no stretch is all particles: ` +
       `${count('particle') + count('pronoun')} particles and pronouns, ${count('noun')} nouns, ` +
       `${count('verb')} verbs, ${count('other')} other.`,
   );
-  for (const region of regions) {
-    notes.push(
-      `  ${String(region.number).padStart(2)}. ${region.name_en.padEnd(26)} ` +
-        `${String(region.words).padStart(3)} words, ` +
-        `${region.anchor_matched} of its ${region.anchor_available} anchor words here`,
-    );
-  }
   notes.push(
     `Subjects: ${words.filter((w) => w.subject_source === 'corpus').length} from the Corpus ` +
       `ontology, ${words.filter((w) => w.subject_source === 'suggested').length} suggested from ` +
-      'the meaning. None is confirmed; an expert settles them in the portal. They no longer ' +
-      'group the path — the regions do — but the root book and the portal still sort by them.',
+      'the meaning. None is confirmed; an expert settles them in the portal. They do not ' +
+      'group the path, but the root book and the portal still sort by them.',
   );
   if (added.length > 0) {
     notes.push(
@@ -875,14 +608,7 @@ function composeJourney(
     );
   }
 
-  return { words, regions, notes };
-}
-
-/** "96:1–5", or "9:40" where the range is one ayah. */
-function describeRange(range: AyahRange): string {
-  return range.first === range.last
-    ? `${range.surah}:${range.first}`
-    : `${range.surah}:${range.first}–${range.last}`;
+  return { words, notes };
 }
 
 /**
@@ -987,23 +713,20 @@ export function summarise(dataset: Dataset): string[] {
     words.filter((w) => !pick(w)).length;
 
   lines.push('');
-  lines.push('The journey — one path, no levels or units:');
-  for (const region of dataset.regions) {
-    const mine = level1.filter((w) => w.region === region.key);
-    const first = mine[0];
-    lines.push(
-      `  ${String(region.number).padStart(2)}. ${region.name_en.padEnd(26)} ` +
-        `${region.name_bn.padEnd(22)} ${String(mine.length).padStart(3)} words, ` +
-        `lessons ${Math.floor((first?.sort_order ?? 1) / 5) + 1}–` +
-        `${Math.ceil((mine.at(-1)?.sort_order ?? 1) / 5)}, ` +
-        `anchors ${region.anchor_ayahs.map((a) => (a.first === a.last ? `${a.surah}:${a.first}` : `${a.surah}:${a.first}-${a.last}`)).join(' ')} ` +
-        `(${region.anchor_matched}/${region.anchor_available} of its words taught here)`,
+  lines.push('The path — one run of lessons, no levels, units or places:');
+  const lessons = Math.ceil(level1.length / WORDS_PER_LESSON);
+  for (let lesson = 1; lesson <= lessons; lesson += 10) {
+    const last = Math.min(lesson + 9, lessons);
+    const mine = level1.filter(
+      (w) => w.sort_order > (lesson - 1) * WORDS_PER_LESSON && w.sort_order <= last * WORDS_PER_LESSON,
     );
     lines.push(
-      `      opens on ${mine
-        .slice(0, 6)
-        .map((w) => w.arabic)
-        .join(' ')}`,
+      `  lessons ${String(lesson).padStart(3)}–${String(last).padEnd(3)} ` +
+        `${String(mine.length).padStart(3)} words, opening on ` +
+        mine
+          .slice(0, 6)
+          .map((w) => w.arabic)
+          .join(' '),
     );
   }
 

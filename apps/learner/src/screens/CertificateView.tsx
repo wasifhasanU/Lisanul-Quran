@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import { APP_NAME, copy } from '../copy.ts';
 import { certificateFilename, certificateText } from '../domain/certificate.ts';
 import { giftName, type Gift } from '../domain/gifts.ts';
-import { regionNames } from '../domain/journey.ts';
 import { emailBlocker, mayEmail } from '../domain/learner.ts';
 import { renderCertificate } from '../share/certificate.ts';
 import { sendGift } from '../share/post.ts';
@@ -25,7 +24,7 @@ import { Screen } from '../ui/Screen.tsx';
  * paper or the picture: both are made on the device.
  */
 export function CertificateView({ gift, onBack }: { gift: Gift; onBack: () => void }) {
-  const { settings, regions } = useApp();
+  const { settings } = useApp();
   const language = settings.language;
   const bn = language === 'bn';
   const sheet = useRef<HTMLDivElement>(null);
@@ -34,12 +33,10 @@ export function CertificateView({ gift, onBack }: { gift: Gift; onBack: () => vo
   const [busy, setBusy] = useState<'none' | 'saving' | 'sending'>('none');
   const [said, setSaid] = useState<string | null>(null);
 
-  const place = gift.region ? regionNames(gift.region, regions) : null;
   const text = certificateText({
     gift,
     details: settings.details,
     language,
-    placeName: place ? place[bn ? 'bn' : 'en'] : '',
     appName: APP_NAME[language],
   });
 

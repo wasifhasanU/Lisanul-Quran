@@ -4,10 +4,9 @@ import {
   giftsFor,
   LESSONS_PER_AYAH_CARD,
   LESSONS_PER_WALLPAPER,
-  PLACES_PER_GIVEAWAY,
+  MILESTONES_PER_GIVEAWAY,
   litTokens,
   newestFirst,
-  passport,
   type Finished,
 } from './gifts.ts';
 import type { LearnerWord } from '../data/types.ts';
@@ -29,7 +28,6 @@ const word = (id: string, arabic: string, examples: LearnerWord['examples'] = []
     root: null,
     quran_count: 1,
     sort_order: 0,
-    region: 'hira',
     meanings: [{ language: 'en', meaning: 'x', notes: null }],
     examples,
     audio_url: null,
@@ -50,18 +48,21 @@ const example = (
     translation_bn: null,
   }) as unknown as LearnerWord['examples'][number];
 
-const finished = (patch: Partial<Finished> = {}): Finished => ({
-  lessonId: 'region-hira-lesson-1',
-  lessonNumber: 1,
-  words: [],
-  region: 'hira',
-  regionName: { en: 'Cave Hira', bn: 'হেরা গুহা' },
-  leftTheRegion: false,
-  regionNumber: 1,
-  regionsInAll: 14,
-  perfect: false,
-  ...patch,
-});
+/** A lesson finished. `at` is its number; everything else follows from it. */
+const finished = (patch: Partial<Finished> = {}): Finished => {
+  const lessonNumber = patch.lessonNumber ?? 1;
+  return {
+    lessonId: `lesson-${lessonNumber}`,
+    lessonNumber,
+    words: [],
+    milestone: lessonNumber % 10 === 0,
+    milestoneNumber: Math.floor(lessonNumber / 10),
+    milestonesInAll: 10,
+    lastOfAll: false,
+    perfect: false,
+    ...patch,
+  };
+};
 
 const now = new Date('2026-12-08T09:00:00Z');
 
@@ -70,25 +71,16 @@ describe('what a lesson earns', () => {
     expect(giftsFor(finished({ lessonNumber: 2 }), now)).toEqual([]);
   });
 
-  it('gives a souvenir, a feather and a certificate for walking out of a place', () => {
-    const gifts = giftsFor(finished({ lessonNumber: 7, leftTheRegion: true }), now);
-    expect(gifts.map((gift) => gift.kind)).toEqual(['souvenir', 'feather', 'certificate']);
-    expect(gifts[0]!.id).toBe('souvenir-hira');
-    expect(gifts[0]!.because.en).toContain('Cave Hira');
-    expect(gifts[0]!.because.bn).toContain('হেরা গুহা');
-  });
-
-  it('puts the souvenir first, so that is the one the end of a lesson shows', () => {
-    // The screen shows gifts[0] and counts the rest. A stamp for the place is
-    // the right thing to hold up there; a certificate is a sheet of paper and
-    // waits in the vault, where it can be printed.
-    const gifts = giftsFor(finished({ leftTheRegion: true }), now);
-    expect(gifts[0]!.kind).toBe('souvenir');
+  it('gives a feather for reaching a milestone', () => {
+    const gifts = giftsFor(finished({ lessonNumber: 10 }), now);
+    expect(gifts.map((gift) => gift.kind)).toEqual(['feather']);
+    expect(gifts[0]!.id).toBe('feather-lesson-10');
+    expect(gifts[0]!.because.en).toContain('10 lessons');
   });
 
   it('names a gift after what earned it, so it is never given twice', () => {
-    const once = giftsFor(finished({ leftTheRegion: true }), now);
-    const twice = giftsFor(finished({ leftTheRegion: true }), new Date('2027-01-01T00:00:00Z'));
+    const once = giftsFor(finished({ lessonNumber: 10 }), now);
+    const twice = giftsFor(finished({ lessonNumber: 10 }), new Date('2027-01-01T00:00:00Z'));
     expect(once.map((gift) => gift.id)).toEqual(twice.map((gift) => gift.id));
   });
 
@@ -107,47 +99,51 @@ describe('what a lesson earns', () => {
     expect(gifts).toEqual([]);
   });
 
-  it('gives the certificate for the place, and names it after the place', () => {
-    const gifts = giftsFor(finished({ leftTheRegion: true }), now);
+  it('gives one certificate, for the whole path, at the very last lesson', () => {
+    const gifts = giftsFor(finished({ lessonNumber: 100, lastOfAll: true }), now);
     const certificate = gifts.find((gift) => gift.kind === 'certificate');
-    expect(certificate?.id).toBe('certificate-hira');
-    expect(certificate?.because.en).toContain('Cave Hira');
+    expect(certificate?.id).toBe('certificate-course');
+    expect(certificate?.because.en).toContain('whole path');
   });
 
-  it('gives one certificate for the whole journey at the very last place', () => {
-    const gifts = giftsFor(
-      finished({ leftTheRegion: true, regionNumber: 14, regionsInAll: 14 }),
-      now,
-    );
-    const certificate = gifts.find((gift) => gift.kind === 'certificate');
-    expect(certificate?.id).toBe('certificate-journey');
-    expect(certificate?.because.en).toContain('whole journey');
+  it('gives no certificate while there is path left', () => {
+    const gifts = giftsFor(finished({ lessonNumber: 90 }), now);
+    expect(gifts.map((gift) => gift.kind)).not.toContain('certificate');
   });
 
   it('writes the name in calligraphy once, halfway along', () => {
     const halfway = giftsFor(
-      finished({ leftTheRegion: true, regionNumber: 7, regionsInAll: 14 }),
+      finished({ lessonNumber: 50, milestoneNumber: 5, milestonesInAll: 10 }),
       now,
     );
     expect(halfway.map((gift) => gift.id)).toContain('name-in-calligraphy');
 
-    for (const regionNumber of [1, 6, 8, 14]) {
+    for (const milestoneNumber of [1, 4, 6, 10]) {
       const other = giftsFor(
-        finished({ leftTheRegion: true, regionNumber, regionsInAll: 14 }),
+        finished({
+          lessonNumber: milestoneNumber * 10,
+          milestoneNumber,
+          milestonesInAll: 10,
+        }),
         now,
       );
       expect(other.map((gift) => gift.id)).not.toContain('name-in-calligraphy');
     }
   });
 
-  it('finds a halfway point in a journey of any length, and none in a journey of one', () => {
-    const half = (regionsInAll: number) =>
-      [...Array(regionsInAll).keys()]
+  it('finds a halfway point on a path of any length, and none on a path of one', () => {
+    const half = (milestonesInAll: number) =>
+      [...Array(milestonesInAll).keys()]
         .map((index) => index + 1)
-        .filter((regionNumber) =>
-          giftsFor(finished({ leftTheRegion: true, regionNumber, regionsInAll }), now).some(
-            (gift) => gift.kind === 'name',
-          ),
+        .filter((milestoneNumber) =>
+          giftsFor(
+            finished({
+              lessonNumber: milestoneNumber * 10,
+              milestoneNumber,
+              milestonesInAll,
+            }),
+            now,
+          ).some((gift) => gift.kind === 'name'),
         );
     expect(half(1)).toEqual([]);
     expect(half(2)).toEqual([1]);
@@ -155,9 +151,8 @@ describe('what a lesson earns', () => {
     expect(half(14)).toEqual([7]);
   });
 
-  it('gives neither a certificate nor a name while a place is unfinished', () => {
-    const gifts = giftsFor(finished({ lessonNumber: 7, regionNumber: 7 }), now);
-    expect(gifts).toEqual([]);
+  it('gives neither a feather nor a name between milestones', () => {
+    expect(giftsFor(finished({ lessonNumber: 7 }), now)).toEqual([]);
   });
 
   it('gives a wallpaper far less often', () => {
@@ -210,77 +205,56 @@ describe('lighting the words just learned', () => {
   });
 });
 
-describe('the passport', () => {
-  const places = [{ key: 'hira' }, { key: 'thawr' }, { key: 'kaaba' }];
-
-  it('has a page for every place, stamped or not', () => {
-    const [souvenir] = giftsFor(finished({ leftTheRegion: true, region: 'thawr' }), now);
-    const stamps = passport(places, [souvenir!]);
-    expect(stamps.map((stamp) => stamp.region.key)).toEqual(['hira', 'thawr', 'kaaba']);
-    expect(stamps.filter((stamp) => stamp.gift).map((stamp) => stamp.region.key)).toEqual([
-      'thawr',
-    ]);
-  });
-
-  it('is stamped by souvenirs alone, not by every gift', () => {
-    const words = [word('w1', 'ٱللَّهِ', [example(1, 1, BISMILLAH, 2)])];
-    const gifts = giftsFor(finished({ lessonNumber: 5, region: 'hira', words }), now);
-    expect(passport(places, gifts).every((stamp) => stamp.gift === null)).toBe(true);
-  });
-});
-
 describe('the vault', () => {
   it('reads newest first', () => {
-    const early = giftsFor(finished({ leftTheRegion: true, region: 'hira' }), now);
-    const later = giftsFor(
-      finished({ leftTheRegion: true, region: 'thawr' }),
-      new Date('2026-12-20T09:00:00Z'),
-    );
-    const order = newestFirst([...early, ...later]).map((gift) => gift.region);
-    expect(order[0]).toBe('thawr');
+    const early = giftsFor(finished({ lessonNumber: 10 }), now);
+    const later = giftsFor(finished({ lessonNumber: 20 }), new Date('2026-12-20T09:00:00Z'));
+    const order = newestFirst([...early, ...later]).map((gift) => gift.lessonNumber);
+    expect(order[0]).toBe(20);
   });
 });
 
 describe('something to give away', () => {
   const withAyah = (patch: Partial<Finished>) =>
     finished({
-      leftTheRegion: true,
       words: [word('w', 'ٱللَّهِ', [example(1, 1, BISMILLAH, 2)])],
       ...patch,
     });
 
   const kinds = (one: Finished) => giftsFor(one, now).map((gift) => gift.kind);
+  const at = (milestoneNumber: number, patch: Partial<Finished> = {}) =>
+    withAyah({ lessonNumber: milestoneNumber * 10, milestoneNumber, ...patch });
 
-  it('comes with the second place, and then every third', () => {
-    expect(kinds(withAyah({ regionNumber: 2 }))).toContain('to-give');
-    expect(kinds(withAyah({ regionNumber: 5 }))).toContain('to-give');
-    expect(kinds(withAyah({ regionNumber: 8 }))).toContain('to-give');
-    expect(PLACES_PER_GIVEAWAY).toBe(3);
+  it('comes with the second milestone, and then every third', () => {
+    expect(kinds(at(2))).toContain('to-give');
+    expect(kinds(at(5))).toContain('to-give');
+    expect(kinds(at(8))).toContain('to-give');
+    expect(MILESTONES_PER_GIVEAWAY).toBe(3);
   });
 
-  it('does not come with the places in between', () => {
-    expect(kinds(withAyah({ regionNumber: 3 }))).not.toContain('to-give');
-    expect(kinds(withAyah({ regionNumber: 4 }))).not.toContain('to-give');
+  it('does not come with the milestones in between', () => {
+    expect(kinds(at(3))).not.toContain('to-give');
+    expect(kinds(at(4))).not.toContain('to-give');
   });
 
-  it('comes only on walking out of a place, never mid-way through one', () => {
-    expect(kinds(withAyah({ regionNumber: 2, leftTheRegion: false }))).not.toContain('to-give');
+  it('comes only at a milestone, never mid-way between two', () => {
+    expect(
+      kinds(withAyah({ lessonNumber: 23, milestone: false, milestoneNumber: 2 })),
+    ).not.toContain('to-give');
   });
 
   it('is not given at all where no word of the lesson carries an ayah', () => {
     // There would be nothing on the card, and an empty card is worse than
     // none: no ayah is ever written to fill one (CLAUDE.md rule 1).
-    expect(kinds(finished({ leftTheRegion: true, regionNumber: 2, words: [] }))).not.toContain(
-      'to-give',
-    );
+    expect(
+      kinds(finished({ lessonNumber: 20, milestoneNumber: 2, words: [] })),
+    ).not.toContain('to-give');
   });
 
   it('carries the ayah and the words that were just learned', () => {
-    const one = giftsFor(withAyah({ regionNumber: 2 }), now).find(
-      (gift) => gift.kind === 'to-give',
-    )!;
+    const one = giftsFor(at(2), now).find((gift) => gift.kind === 'to-give')!;
     expect(one.ayah?.text).toBe(BISMILLAH);
     expect(one.wordIds).toEqual(['w']);
-    expect(one.id).toBe('to-give-hira');
+    expect(one.id).toBe('to-give-lesson-20');
   });
 });

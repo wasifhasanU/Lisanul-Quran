@@ -4,8 +4,6 @@ import { motion } from 'motion/react';
 import { digits } from '../copy.ts';
 import { computeCoverage, TOTAL_QURAN_SEGMENTS } from '../domain/coverage.ts';
 import { displayedStreak } from '../domain/streak.ts';
-import { passport } from '../domain/gifts.ts';
-import { placesInOrder } from '../domain/journey.ts';
 import { rootBook } from '../domain/roots.ts';
 import { useApp } from '../store/app.tsx';
 import { Khatam } from '../ui/Khatam.tsx';
@@ -16,7 +14,6 @@ export function Profile({
   onStories,
   onJar,
   onHeroes,
-  onStoryline,
   onRoots,
   onSurahs,
   onCircle,
@@ -25,7 +22,6 @@ export function Profile({
   onStories: () => void;
   onJar: () => void;
   onHeroes: () => void;
-  onStoryline: () => void;
   onRoots: () => void;
   onSurahs: () => void;
   onCircle: () => void;
@@ -36,9 +32,7 @@ export function Profile({
     stats,
     settings,
     gifts,
-    regions,
     stories,
-    chapters,
     metHeroes,
     savedCards,
     circle,
@@ -49,10 +43,6 @@ export function Profile({
 
   const learnedWords = words.filter((word) => progress.has(word.id));
   const coverage = computeCoverage({ counts: learnedWords.map((word) => word.quran_count) });
-
-  const stamped = passport(placesInOrder(regions, language), gifts).filter(
-    (stamp) => stamp.gift,
-  ).length;
 
   const roots = rootBook(words, new Set(progress.keys()));
 
@@ -103,31 +93,10 @@ export function Profile({
             title={language === 'bn' ? 'উপহার সংগ্রহ' : 'Gift Vault'}
             note={
               language === 'bn'
-                ? `${digits(gifts.length, language)}টি উপহার · পাসপোর্টে ${digits(stamped, language)}টি ছাপ`
+                ? `${digits(gifts.length, language)}টি উপহার`
                 : // Bangla counts without a plural; English does not, and
-                  // "1 gifts · 1 passport stamps" reads like a bug.
-                  `${digits(gifts.length, language)} ${gifts.length === 1 ? 'gift' : 'gifts'} · ${digits(stamped, language)} passport ${stamped === 1 ? 'stamp' : 'stamps'}`
-            }
-          />
-        </button>
-
-        <button
-          type="button"
-          onClick={onStoryline}
-          data-testid="open-storyline"
-          className="card flex w-full items-center gap-4 px-5 py-4 text-start"
-        >
-          <Mark name="storyline" />
-          <Label
-            title={language === 'bn' ? 'হুদহুদের যাত্রা' : 'Hudhud’s journey'}
-            note={
-              chapters.length === 0
-                ? language === 'bn'
-                  ? 'গল্পটি এখনও লেখা হচ্ছে'
-                  : 'The story is still being written'
-                : language === 'bn'
-                  ? `${digits(chapters.length, language)}টি অধ্যায়`
-                  : `${digits(chapters.length, language)} ${chapters.length === 1 ? 'chapter' : 'chapters'}`
+                  // "1 gifts" reads like a bug.
+                  `${digits(gifts.length, language)} ${gifts.length === 1 ? 'gift' : 'gifts'}`
             }
           />
         </button>
@@ -308,11 +277,9 @@ function Label({ title, note }: { title: string; note: string }) {
  * Drawn here in the same thin line as the tab bar's, so the app owes nothing
  * to an icon set and the four rows read as one set of things.
  */
-function Mark({ name }: { name: 'storyline' | 'stories' | 'jar' | 'heroes' | 'roots' | 'circle' }) {
+function Mark({ name }: { name: 'stories' | 'jar' | 'heroes' | 'roots' | 'circle' }) {
   const paths: Record<typeof name, string> = {
     // A path with a bird above it: the journey itself.
-    storyline:
-      'M4 19.5c3-.6 4.6-2.4 6-4.6 1.6-2.5 3.6-4.6 6.6-5.2M14.2 5.6l2.8 1.2 2.8-1.2-1.1 2.7 1.1 2.7-2.8-1.2-2.8 1.2 1.1-2.7-1.1-2.7Z',
     stories:
       'M12 6.5C10.5 5.2 8.4 4.6 6 4.6V17c2.4 0 4.5.6 6 1.9 1.5-1.3 3.6-1.9 6-1.9V4.6c-2.4 0-4.5.6-6 1.9Zm0 0v12.4',
     jar: 'M9 4.5h6M8.5 7.2h7A2.5 2.5 0 0 1 18 9.7V17a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 17V9.7a2.5 2.5 0 0 1 2.5-2.5Zm-2 6h11',

@@ -1,5 +1,5 @@
 import type { Feeling, FeelingCard, PublishedStory } from '@lisanul/shared';
-import type { RegionPlan } from './journey.ts';
+import { LESSONS_PER_MILESTONE } from './path.ts';
 import type { Language } from '../data/types.ts';
 
 /**
@@ -15,9 +15,9 @@ export interface ShelvedStory {
   story: PublishedStory;
   title: string;
   blurb: string;
-  /** Null when the story is open from the start. */
-  region: string | null;
-  /** False until the learner has reached the place it belongs to. */
+  /** The lesson it opens at. Zero when it is open from the start. */
+  opensAt: number;
+  /** False until the learner has walked that far. */
   unlocked: boolean;
 }
 
@@ -25,28 +25,31 @@ export interface ShelvedStory {
  * The shelf: every published story, in order, with the ones still ahead
  * shown as what they are.
  *
- * A locked story is not hidden. A learner can see there is something at the
- * Nile before they get there — that is the pull — but not read it yet.
+ * One story a milestone, in the order the stories themselves are in: the
+ * first opens at lesson ten, the second at twenty, and so on. A locked story
+ * is not hidden — a learner can see there is something further along before
+ * they get there, which is the pull — but not read it yet.
  */
 export function shelve(
   stories: readonly PublishedStory[],
-  journey: readonly RegionPlan[],
+  /** How many lessons of the path are behind the learner. */
+  walked: number,
   language: Language,
 ): ShelvedStory[] {
   const bn = language === 'bn';
-  const reached = new Set(
-    journey.filter((region) => region.state !== 'locked').map((region) => region.key),
-  );
 
   return [...stories]
     .sort((a, b) => a.sort_order - b.sort_order)
-    .map((story) => ({
-      story,
-      title: (bn ? story.title_bn : story.title_en).trim(),
-      blurb: (bn ? story.blurb_bn : story.blurb_en).trim(),
-      region: story.region,
-      unlocked: story.region === null || reached.has(story.region),
-    }));
+    .map((story, index) => {
+      const opensAt = (index + 1) * LESSONS_PER_MILESTONE;
+      return {
+        story,
+        title: (bn ? story.title_bn : story.title_en).trim(),
+        blurb: (bn ? story.blurb_bn : story.blurb_en).trim(),
+        opensAt,
+        unlocked: walked >= opensAt,
+      };
+    });
 }
 
 /** A story's paragraphs, in the language being learned. */

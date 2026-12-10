@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Feeling, FeelingCard, Hero, PublishedChapter, PublishedStory } from '@lisanul/shared';
+import type { Feeling, FeelingCard, Hero, PublishedStory } from '@lisanul/shared';
 import { FIXTURE_WORDS } from '../data/fixtures.ts';
 
 /**
@@ -27,8 +27,7 @@ const story = (patch: Partial<PublishedStory>): PublishedStory =>
     body_en: 'The first part.\n\nThe second part.',
     body_bn: 'প্রথম অংশ।',
     minutes: 3,
-    region: null,
-    sort_order: 1,
+      sort_order: 1,
     status: 'published',
     story_ayahs: [],
     sources: {},
@@ -74,44 +73,38 @@ const hero = (slug: string): Hero =>
     sources: {},
   }) as unknown as Hero;
 
-const chapter = (patch: Partial<PublishedChapter>): PublishedChapter =>
-  ({
-    id: patch.slug ?? 'one',
-    slug: 'one',
-    number: 1,
-    region: null,
-    is_ending: false,
-    title_en: 'A chapter',
-    title_bn: 'একটি অধ্যায়',
-    body_en: 'The scene, as written.',
-    body_bn: 'দৃশ্য।',
-    status: 'published',
-    sources: {},
-    ...patch,
-  }) as unknown as PublishedChapter;
-
 /** What the library holds for one test. Set before rendering. */
 const published = {
   stories: [] as PublishedStory[],
-  chapters: [] as PublishedChapter[],
   feelings: [] as Feeling[],
   cards: [] as FeelingCard[],
   heroes: [] as Hero[],
 };
 
+/**
+ * Enough words for a path longer than the first milestone.
+ *
+ * A story opens every tenth lesson, so a course of four lessons could never
+ * open one — the twenty fixture words are repeated out to sixty, which is
+ * twelve lessons, and the shelf can then be tested at all.
+ */
+const COURSE = Array.from({ length: 60 }, (_, index) => ({
+  ...FIXTURE_WORDS[index % FIXTURE_WORDS.length]!,
+  id: `fixture-${index}`,
+  sort_order: index + 1,
+}));
+
 vi.mock('../data/words.ts', () => ({
   loadPublishedWords: async () => ({
-    words: FIXTURE_WORDS,
+    words: COURSE,
     source: 'network' as const,
     lastSyncedAt: new Date().toISOString(),
   }),
   loadSurahs: async () => [],
-  loadRegions: async () => [],
 }));
 
 vi.mock('../data/content.ts', () => ({
   loadStories: async () => published.stories,
-  loadChapters: async () => published.chapters,
   loadFeelings: async () => published.feelings,
   loadFeelingCards: async () => published.cards,
   loadHeroes: async () => published.heroes,
@@ -120,7 +113,6 @@ vi.mock('../data/content.ts', () => ({
 const { Stories } = await import('./Stories.tsx');
 const { Jar } = await import('./Jar.tsx');
 const { Heroes } = await import('./Heroes.tsx');
-const { Storyline } = await import('./Storyline.tsx');
 const { AppProvider } = await import('../store/app.tsx');
 const { db, meetHero, saveSettings } = await import('../store/db.ts');
 
@@ -134,17 +126,25 @@ beforeEach(async () => {
     db.feelings.clear(),
     db.feelingCards.clear(),
     db.heroes.clear(),
-    db.chapters.clear(),
   ]);
   await saveSettings({ language: 'en', onboarded: true });
   published.stories = [];
-  published.chapters = [];
   published.feelings = [];
   published.cards = [];
   published.heroes = [];
 });
 
 const show = (node: React.ReactElement) => render(<AppProvider>{node}</AppProvider>);
+
+/** Walks the first `count` lessons, so the stories that sit behind them open. */
+async function walk(count: number) {
+  const { getStats, saveStats } = await import('../store/db.ts');
+  const stats = await getStats();
+  await saveStats({
+    ...stats,
+    lessonsCompleted: Array.from({ length: count }, (_, index) => `lesson-${index + 1}`),
+  });
+}
 
 describe('the stories shelf', () => {
   it('says plainly that nothing is published yet', async () => {
@@ -154,6 +154,7 @@ describe('the stories shelf', () => {
 
   it('opens a published story and shows what the expert wrote', async () => {
     published.stories = [story({ slug: 'open' })];
+    await walk(10);
     const user = userEvent.setup();
     show(<Stories onBack={() => undefined} />);
 
@@ -163,7 +164,8 @@ describe('the stories shelf', () => {
   });
 
   it('shows a story that is still ahead without letting it be read', async () => {
-    published.stories = [story({ slug: 'ahead', region: 'nowhere-reached' })];
+    // The first story opens at lesson 10, and nothing has been walked.
+    published.stories = [story({ slug: 'ahead' })];
     show(<Stories onBack={() => undefined} />);
 
     const row = await screen.findByTestId('story-ahead');
@@ -174,6 +176,7 @@ describe('the stories shelf', () => {
 
   it('says when a story has not been written in this language', async () => {
     published.stories = [story({ slug: 'one', body_en: '' })];
+    await walk(10);
     const user = userEvent.setup();
     show(<Stories onBack={() => undefined} />);
 
@@ -264,41 +267,3 @@ describe('the heroes collection', () => {
   });
 });
 
-describe('Hudhud’s journey', () => {
-  it('says the story is still being written while nothing is published', async () => {
-    show(<Storyline onBack={() => undefined} />);
-    expect(await screen.findByTestId('storyline-empty')).toBeTruthy();
-  });
-
-  it('opens the scene that needs no place behind it', async () => {
-    published.chapters = [chapter({ slug: 'opening' })];
-    const user = userEvent.setup();
-    show(<Storyline onBack={() => undefined} />);
-
-    await user.click(await screen.findByTestId('chapter-opening'));
-    expect(screen.getByTestId('chapter-scene').textContent).toContain('The scene, as written.');
-  });
-
-  it('keeps a sealed chapter’s title back, because a title gives the scene away', async () => {
-    // Nothing has been finished, so a chapter hung on a place is still sealed.
-    published.chapters = [chapter({ slug: 'later', number: 2, region: 'hira' })];
-    show(<Storyline onBack={() => undefined} />);
-
-    const row = await screen.findByTestId('chapter-later');
-    expect(row.getAttribute('disabled')).not.toBeNull();
-    expect(row.textContent).not.toContain('A chapter');
-    expect(row.textContent).toContain('Still sealed');
-  });
-
-  it('names the ending as the ending and nothing more, until the journey is walked', async () => {
-    published.chapters = [
-      chapter({ slug: 'last', number: 9, is_ending: true, region: 'hira', title_en: 'Home' }),
-    ];
-    show(<Storyline onBack={() => undefined} />);
-
-    const row = await screen.findByTestId('chapter-last');
-    expect(row.textContent).toContain('The ending');
-    expect(row.textContent).not.toContain('Home');
-    expect(row.getAttribute('disabled')).not.toBeNull();
-  });
-});

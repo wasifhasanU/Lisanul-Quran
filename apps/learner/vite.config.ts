@@ -76,22 +76,6 @@ export default defineConfig({
         navigateFallback: '/index.html',
         runtimeCaching: [
           {
-            // The paintings behind the path, kept once a place has been
-            // reached. Not precached: all fourteen come to nine megabytes,
-            // and most of the path is still locked on the day a learner
-            // installs the app. What they are in and what is next is warmed
-            // by the path itself (ui/regionArt.ts), so those two are here
-            // before the signal goes — and a place walked to later is kept
-            // from the moment it is first seen.
-            urlPattern: /\/regions\/[a-z0-9-]+-\d+\.webp$/,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'lisanul-regions',
-              expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 365 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-          {
             // Word audio from Supabase Storage: play it again offline.
             urlPattern: /\/storage\/v1\/object\/public\/audio\//,
             handler: 'CacheFirst',

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Feeling, FeelingCard, PublishedStory } from '@lisanul/shared';
 import { cardFor, cardText, jar, paragraphs, shelve, unwritten } from './library.ts';
-import type { RegionPlan } from './journey.ts';
 
 /**
  * The library's rules, with nothing written in it.
@@ -30,8 +29,7 @@ const story = (patch: Partial<PublishedStory> = {}): PublishedStory =>
     ...patch,
   }) as unknown as PublishedStory;
 
-const region = (key: string, state: RegionPlan['state']): RegionPlan =>
-  ({ key, state, lessons: [], number: 1, name: key, about: '' }) as unknown as RegionPlan;
+
 
 const feeling = (key: string, order: number, heavy = false): Feeling =>
   ({
@@ -61,29 +59,45 @@ const card = (id: string, forFeeling: string, order = 1): FeelingCard =>
   }) as unknown as FeelingCard;
 
 describe('the shelf', () => {
-  const journey = [region('hira', 'done'), region('nile', 'current'), region('tur', 'locked')];
+  const twenty = 20;
 
-  it('opens a story at the place it belongs to, once that place is reached', () => {
-    const shelved = shelve([story({ slug: 'nile', region: 'nile' })], journey, 'en');
-    expect(shelved[0]!.unlocked).toBe(true);
+  it('opens a story once the learner has walked as far as it sits', () => {
+    // One story a milestone, in the stories' own order: the first at lesson
+    // ten, the second at twenty.
+    const shelved = shelve([story({ slug: 'first' }), story({ slug: 'second', sort_order: 2 })], twenty, 'en');
+    expect(shelved.map((one) => one.unlocked)).toEqual([true, true]);
+    expect(shelved.map((one) => one.opensAt)).toEqual([10, 20]);
   });
 
   it('shows a story that is still ahead, without letting it be read', () => {
-    const shelved = shelve([story({ slug: 'tur', region: 'tur' })], journey, 'en');
-    expect(shelved[0]!.unlocked).toBe(false);
-    expect(shelved[0]!.title).toBe('A story');
+    const shelved = shelve(
+      [story({ slug: 'first' }), story({ slug: 'second', sort_order: 2 })],
+      10,
+      'en',
+    );
+    expect(shelved.map((one) => one.unlocked)).toEqual([true, false]);
+    expect(shelved[1]!.title).toBe('A story');
   });
 
-  it('leaves a story with no place of its own open from the start', () => {
-    expect(shelve([story()], [], 'en')[0]!.unlocked).toBe(true);
+  it('opens nothing at all before the first milestone', () => {
+    expect(shelve([story()], 9, 'en')[0]!.unlocked).toBe(false);
+  });
+
+  it('shelves the stories in their own order, whatever order they arrive in', () => {
+    const shelved = shelve(
+      [story({ slug: 'third', sort_order: 3 }), story({ slug: 'first', sort_order: 1 })],
+      twenty,
+      'en',
+    );
+    expect(shelved.map((one) => one.story.slug)).toEqual(['first', 'third']);
   });
 
   it('reads the title in the language being learned', () => {
-    expect(shelve([story()], journey, 'bn')[0]!.title).toBe('একটি গল্প');
+    expect(shelve([story()], twenty, 'bn')[0]!.title).toBe('একটি গল্প');
   });
 
   it('has nothing to shelve until something is published', () => {
-    expect(shelve([], journey, 'en')).toEqual([]);
+    expect(shelve([], twenty, 'en')).toEqual([]);
   });
 });
 

@@ -68,9 +68,9 @@ describe('completing a lesson', () => {
     await clickButton(user, "Let's begin");
 
     // --- Home: the first lesson is the current one -------------------------
-    const firstLesson = await screen.findByTestId('lesson-region-hira-lesson-1');
+    const firstLesson = await screen.findByTestId('lesson-lesson-1');
     expect(firstLesson.dataset.state).toBe('current');
-    await clickFresh(user, 'lesson-region-hira-lesson-1');
+    await clickFresh(user, 'lesson-lesson-1');
 
     // --- Re-read a word card before answering anything ---------------------
     // Forward to the second card, back to the first, and the lesson carries on
@@ -109,12 +109,12 @@ describe('completing a lesson', () => {
     await clickFresh(user, 'lesson-done');
 
     // Back home, the lesson now reads as done and progress was saved.
-    const afterwards = await screen.findByTestId('lesson-region-hira-lesson-1');
+    const afterwards = await screen.findByTestId('lesson-lesson-1');
     expect(afterwards.dataset.state).toBe('done');
 
     const stats = await db.stats.get('stats');
     expect(stats?.xp).toBeGreaterThan(0);
-    expect(stats?.lessonsCompleted).toContain('region-hira-lesson-1');
+    expect(stats?.lessonsCompleted).toContain('lesson-1');
     expect(await db.progress.count()).toBeGreaterThan(0);
   });
 });

@@ -7,7 +7,7 @@ import type { Language } from '../data/types.ts';
  * leaves the device, and it does so only because the learner asked for it, one
  * gift at a time:
  *
- *   - **only on a tap.** Nothing is emailed because a region was finished.
+ *   - **only on a tap.** Nothing is emailed because a milestone was reached.
  *   - **only an address and a picture.** The address the learner typed, the
  *     certificate or poster as a PNG, and which language to write the covering
  *     line in. No progress, no words learned, no device details, no identifier

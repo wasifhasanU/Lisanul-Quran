@@ -76,23 +76,21 @@ async function run(command: string): Promise<void> {
     case 'freeze': {
       const dataset = loadDataset();
       const already = readFrozen();
-      const settled = new Set(already?.regions.map((r) => r.key) ?? []);
-      const fresh = dataset.regions.filter((region) => !settled.has(region.key));
+      const taught = dataset.words.filter((word) => word.set === 'level-1');
+      const fresh = taught.filter((word) => !already || !(word.import_key in already.words));
       if (already && fresh.length === 0) {
-        console.log(`Nothing new to settle — ${FROZEN_FILE} already holds every place.`);
+        console.log(`Nothing new to settle — ${FROZEN_FILE} already holds every taught word.`);
         return;
       }
 
-      const written = freeze({
-        regions: dataset.regions,
-        words: dataset.words.filter((word) => word.region),
-      });
+      const written = freeze({ words: taught });
       writeFrozen(written);
       console.log(
-        `Wrote ${FROZEN_FILE}\n  ${written.regions.length} places, ` +
-          `${Object.keys(written.words).length} words. ` +
-          (already ? `${fresh.length} newly settled.` : 'The path is now authored: it is read ') +
-          (already ? '' : 'from this file from here on, and does not move again.'),
+        `Wrote ${FROZEN_FILE}\n  ${Object.keys(written.words).length} words. ` +
+          (already
+            ? `${fresh.length} newly settled, on the end of the path.`
+            : 'The path is now authored: it is read from this file from here on, and ' +
+              'does not move again.'),
       );
       return;
     }
@@ -104,7 +102,7 @@ async function run(command: string): Promise<void> {
       console.log(
         `  inserted ${result.inserted}, updated ${result.updated}, ` +
           (result.leftAlone > 0 ? `${result.leftAlone} left entirely to their experts, ` : '') +
-          `${result.regionsWritten} regions, ${result.unitsCreated} units` +
+          `${result.unitsCreated} units` +
           (result.unitsRemoved > 0 ? ` (${result.unitsRemoved} emptied ones removed)` : '') +
           (result.levelsRemoved > 0 ? `, ${result.levelsRemoved} emptied level(s) removed` : '') +
           `, ${result.examplesWritten} examples, ${result.surahsWritten} surah names`,
