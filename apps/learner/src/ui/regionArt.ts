@@ -21,6 +21,15 @@ export function regionArtSrcSet(key: string): string {
   return WIDTHS.map((width) => `${regionArtSource(key, width)} ${width}w`).join(', ');
 }
 
+/**
+ * How wide a painting is actually drawn, for picking a file out of the
+ * srcset. The path runs in a column a phone's width wide and stays that
+ * width on a laptop, so the painting does too — telling the browser the
+ * viewport instead would have a desktop fetch a size three times larger
+ * than anything on screen, and would warm the wrong file for offline.
+ */
+export const DRAWN_AT = '(min-width: 28rem) 28rem, 100vw';
+
 const warmed = new Set<string>();
 
 /**
@@ -35,7 +44,7 @@ export function warmRegionArt(key: string): void {
   const image = new Image();
   image.decoding = 'async';
   image.srcset = regionArtSrcSet(key);
-  image.sizes = '100vw';
+  image.sizes = DRAWN_AT;
   image.src = regionArtSource(key);
 }
 

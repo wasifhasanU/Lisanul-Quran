@@ -48,6 +48,23 @@ const ROW = 108;
 /** How far the trail reaches up past the first star, to the region's marker. */
 const LEAD_IN = 34;
 
+/**
+ * The trail, where it has not been walked yet: ivory, and solid.
+ *
+ * It used to be a thin dotted gold, which read well enough against a plain
+ * dark screen and disappeared the moment there was a painting behind it. A
+ * solid light line with a shadow under it reads on a night cave and on a
+ * noon desert alike, which is what a path across fourteen different places
+ * has to do. Behind, where it has been walked, it is gold.
+ *
+ * The ivory is the app's own paper, not a colour of its own.
+ */
+const TRAIL_INK = 'var(--paper-bg)';
+const TRAIL_WIDTH = 7;
+
+/** Hudhud on the path, half again the size he walked at before. */
+const WALKER = 84;
+
 interface Props {
   onStartLesson: (lessonId: string, words: LearnerWord[]) => void;
   onReview: () => void;
@@ -472,16 +489,24 @@ function Trail({
         className="absolute inset-0 overflow-visible"
         aria-hidden="true"
         preserveAspectRatio="none"
+        /* The shadow is on the whole path at once: drawn per segment it
+           would pile up at every join and read as a dark bead there. */
+        style={{ filter: 'drop-shadow(0 2px 3px rgba(6,20,15,0.55))' }}
       >
         {/* The trail comes down out of the place's own marker above it, so
             one region runs into the next without a break in the path. */}
         <path
           d={`M ${at(0).x} ${-LEAD_IN} C ${at(0).x} ${-10}, ${at(0).x} ${10}, ${at(0).x} ${at(0).y}`}
           fill="none"
-          stroke="var(--gold)"
-          strokeWidth={solidUntil > 0 ? 1.6 : 1.2}
-          strokeOpacity={solidUntil > 0 ? 0.5 : 0.2}
-          strokeDasharray={solidUntil > 0 ? undefined : '3 7'}
+          stroke={solidUntil > 0 ? 'var(--gold)' : TRAIL_INK}
+          strokeWidth={TRAIL_WIDTH}
+          strokeOpacity={solidUntil > 0 ? 0.9 : 0.75}
+          strokeLinecap="round"
+          // The stroke is in screen pixels, not in the viewBox: this svg is
+          // stretched to the column's width with preserveAspectRatio="none",
+          // so a stroke measured in user units comes out thicker across than
+          // along, and a different thickness on every screen.
+          vectorEffect="non-scaling-stroke"
         />
         {lessons.slice(1).map((lesson, index) => {
           const from = at(index);
@@ -492,11 +517,11 @@ function Trail({
               key={lesson.lessonId}
               d={`M ${from.x} ${from.y} C ${from.x} ${from.y + 40}, ${to.x} ${to.y - 40}, ${to.x} ${to.y}`}
               fill="none"
-              stroke="var(--gold)"
-              strokeWidth={walked ? 1.6 : 1.2}
-              strokeOpacity={walked ? 0.75 : 0.3}
-              strokeDasharray={walked ? undefined : '3 7'}
+              stroke={walked ? 'var(--gold)' : TRAIL_INK}
+              strokeWidth={TRAIL_WIDTH}
+              strokeOpacity={walked ? 0.95 : 0.8}
               strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
             />
           );
         })}
@@ -532,14 +557,14 @@ function Trail({
                   <>
                     <motion.span
                       className="absolute rounded-full border"
-                      style={{ borderColor: 'var(--gold)', width: 96, height: 96 }}
+                      style={{ borderColor: 'var(--gold)', width: 112, height: 112 }}
                       initial={{ opacity: 0.5, scale: 0.9 }}
                       animate={{ opacity: [0.5, 0.1, 0.5], scale: [0.9, 1.08, 0.9] }}
                       transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
                     />
                     <motion.span
                       className="absolute rounded-full border"
-                      style={{ borderColor: 'var(--gold)', width: 76, height: 76, opacity: 0.35 }}
+                      style={{ borderColor: 'var(--gold)', width: 92, height: 92, opacity: 0.35 }}
                       animate={{ scale: [1, 1.05, 1] }}
                       transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut', delay: 0.4 }}
                     />
@@ -547,33 +572,44 @@ function Trail({
                 )}
 
                 {lesson.state === 'done' && (
-                  <Khatam size={56} fill="foil" inner="rgba(11,36,27,0.35)">
-                    <Tick size={18} color="#0B241B" />
+                  <Khatam
+                    size={66}
+                    fill="foil"
+                    inner="rgba(11,36,27,0.35)"
+                    className="[filter:var(--star-shadow)]"
+                  >
+                    <Tick size={21} color="#0B241B" />
                   </Khatam>
                 )}
 
                 {lesson.state === 'current' && (
                   <Khatam
-                    size={72}
-                    fill="var(--paper-raised)"
+                    size={84}
+                    fill="var(--night-bg)"
                     stroke="var(--gold)"
-                    strokeWidth={2}
-                    inner="rgba(217,184,102,0.55)"
+                    strokeWidth={3}
+                    inner="rgba(217,184,102,0.45)"
+                    className="[filter:var(--star-shadow)]"
                   >
-                    <span className="font-display text-lg text-[color:var(--paper-ink)]">
+                    <span className="font-display text-xl text-[color:var(--paper-raised)]">
                       {number}
                     </span>
                   </Khatam>
                 )}
 
                 {lesson.state === 'locked' && (
+                  // Still clearly a star on the path, and clearly not yet
+                  // open: the rim is the same gold, held well back.
                   <Khatam
-                    size={52}
-                    fill="var(--night-deep)"
-                    stroke="var(--night-line)"
-                    strokeWidth={1.2}
+                    size={62}
+                    fill="rgba(11,36,27,0.86)"
+                    stroke="rgba(217,184,102,0.45)"
+                    strokeWidth={2}
+                    className="[filter:var(--star-shadow)]"
                   >
-                    <span className="text-xs text-muted">{number}</span>
+                    <span className="text-sm font-semibold text-[color:rgba(244,238,225,0.72)]">
+                      {number}
+                    </span>
                   </Khatam>
                 )}
               </motion.button>
@@ -616,10 +652,10 @@ function Trail({
                   className="absolute"
                   style={
                     cardAt
-                      ? { left: `calc(${(spot.x / 300) * 100}% + 2.25rem)`, top: spot.y - 22 }
+                      ? { left: `calc(${(spot.x / 300) * 100}% + 2.9rem)`, top: spot.y - 46 }
                       : {
-                          right: `calc(${((300 - spot.x) / 300) * 100}% + 2.25rem)`,
-                          top: spot.y - 22,
+                          right: `calc(${((300 - spot.x) / 300) * 100}% + 2.9rem)`,
+                          top: spot.y - 46,
                         }
                   }
                 >
@@ -648,16 +684,38 @@ type WalkerMood = 'walking' | 'resting' | 'welcome';
 function Walker({ mood }: { mood: WalkerMood }) {
   const stillness = useReducedMotion();
 
-  if (mood === 'resting') return <Mascot pose="rest" size={56} eager />;
-  if (mood === 'welcome') return <Mascot pose="welcome" size={56} eager />;
+  const bird =
+    mood === 'resting' ? (
+      <Mascot pose="rest" size={WALKER} eager />
+    ) : mood === 'welcome' ? (
+      <Mascot pose="welcome" size={WALKER} eager />
+    ) : (
+      <motion.div
+        animate={stillness ? undefined : { x: [0, 3, 0, -2, 0], rotate: [0, 2, 0, -2, 0] }}
+        transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+      >
+        <MascotFlap poses={['walk-1', 'walk-2']} every={300} bounce={2} size={WALKER} eager />
+      </motion.div>
+    );
 
+  // The ground shadow is a sibling rather than a filter on the bird: a
+  // drop-shadow would follow him up as he bounces, and a shadow that leaves
+  // the ground is a bird lit from underneath. This one stays put.
   return (
-    <motion.div
-      animate={stillness ? undefined : { x: [0, 3, 0, -2, 0], rotate: [0, 2, 0, -2, 0] }}
-      transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
-    >
-      <MascotFlap poses={['walk-1', 'walk-2']} every={300} bounce={2} size={56} eager />
-    </motion.div>
+    <div className="relative" style={{ width: WALKER, height: WALKER }}>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 -translate-x-1/2 rounded-[50%]"
+        style={{
+          bottom: 2,
+          width: WALKER * 0.52,
+          height: WALKER * 0.14,
+          background:
+            'radial-gradient(50% 50% at 50% 50%, rgba(6,20,15,0.42) 0%, rgba(6,20,15,0) 72%)',
+        }}
+      />
+      {bird}
+    </div>
   );
 }
 
