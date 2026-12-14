@@ -34,7 +34,10 @@ site_url = "http://localhost:5173"
 additional_redirect_urls = ["http://localhost:5173", "http://localhost:5174"]
 jwt_expiry = 3600
 enable_refresh_token_rotation = true
-enable_signup = true
+# Invite only. Nobody signs themselves up: experts are invited by an admin from
+# the portal's Team page, and the learner app has no accounts at all. Turn the
+# same thing off for a deployed project under Authentication → Sign In / Up.
+enable_signup = false
 
 [auth.email]
 enabled = true
@@ -56,3 +59,12 @@ enabled = false
 # to present. The function reads nothing from our database and returns nothing
 # that is not already public, so the exposure is the request itself.
 verify_jwt = false
+
+[functions.manage-team]
+# Inviting an expert, and taking a team member's access away or giving it back.
+# All three are Supabase Admin API calls that need the project's secret key,
+# which must never be in a browser.
+#
+# verify_jwt stays on: only a signed-in person can reach it at all, and the
+# function then checks that person is an admin before it does anything.
+verify_jwt = true

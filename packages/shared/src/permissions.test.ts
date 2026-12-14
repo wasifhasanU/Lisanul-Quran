@@ -12,6 +12,7 @@ import {
   canReadWordStatus,
   canTransitionContent,
   canTransitionWord,
+  canUsePortal,
   readableContentStatuses,
   readableWordStatuses,
 } from './permissions.js';
@@ -144,5 +145,18 @@ describe('the content library', () => {
     expect(canEditContent('learner', 'draft')).toBe(false);
     expect(canLeaveContentStatus(null, 'draft')).toBe(false);
     expect(canTransitionContent('learner', 'draft', 'ready_for_review')).toBe(false);
+  });
+});
+
+describe('who may open the portal at all', () => {
+  it('lets the three working roles in', () => {
+    expect(canUsePortal('editor')).toBe(true);
+    expect(canUsePortal('reviewer')).toBe(true);
+    expect(canUsePortal('admin')).toBe(true);
+  });
+
+  it('keeps out an account with no role, which is how access is taken away', () => {
+    expect(canUsePortal('learner')).toBe(false);
+    expect(canUsePortal(null)).toBe(false);
   });
 });

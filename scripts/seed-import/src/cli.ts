@@ -7,6 +7,7 @@ import { explainMissing, fetchSources } from './fetch.ts';
 import { freeze, FROZEN_FILE, readFrozen, writeFrozen } from './frozen.ts';
 import { reviewGlosses, writeGlossReview } from './glosses.ts';
 import { backupCourse, importDataset } from './import.ts';
+import { inviteAdmin } from './invite.ts';
 import { loadCorpus } from './parse/corpus.ts';
 import { countSurahs, summariseSurahCounts, writeSurahCounts } from './surah-counts.ts';
 
@@ -22,6 +23,8 @@ import { countSurahs, summariseSurahCounts, writeSurahCounts } from './surah-cou
  *   pnpm csv      write the expert review sheet
  *   pnpm surahs   write the learner app's per-surah occurrence counts
  *   pnpm all      dataset -> load -> csv -> surahs
+ *
+ *   pnpm admin <email>   invite the very first portal admin (needs .env)
  *
  * The verbs avoid `fetch` and `import`, which are built-in pnpm commands and
  * would shadow these scripts.
@@ -157,6 +160,24 @@ async function run(command: string): Promise<void> {
       return;
     }
 
+    case 'admin': {
+      const email = process.argv[3];
+      if (!email) {
+        throw new Error('Which address? Use: pnpm admin someone@example.com');
+      }
+      const result = await inviteAdmin(email);
+      console.log(
+        result.what === 'invited'
+          ? `Invited ${result.email} as an admin.\n` +
+              `  The link in the email lands on ${result.landing}, where they choose ` +
+              'their own password.\n' +
+              '  Nobody here set, saw or asked for a password.'
+          : `${result.email} already had an account; it is now an admin.\n` +
+              `  A set-a-new-password link was sent, landing on ${result.landing}.`,
+      );
+      return;
+    }
+
     case 'all': {
       await run('dataset');
       await run('load');
@@ -168,7 +189,7 @@ async function run(command: string): Promise<void> {
     default:
       throw new Error(
         `Unknown command "${command}". ` +
-          'Use backup | sources | dataset | load | csv | surahs | all.',
+          'Use backup | sources | dataset | load | csv | surahs | admin | all.',
       );
   }
 }

@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { canUsePortal } from '@lisanul/shared';
 import { FontCheck } from './components/FontCheck.tsx';
 import { Credits } from './components/Credits.tsx';
 import { SignIn } from './screens/SignIn.tsx';
+import { SetPassword } from './screens/SetPassword.tsx';
 import { WordsList } from './screens/WordsList.tsx';
 import { WordEditor } from './screens/WordEditor.tsx';
 import { ContentLibrary } from './screens/ContentLibrary.tsx';
 import { SurahNames } from './screens/SurahNames.tsx';
-import { Users } from './screens/Users.tsx';
+import { Team } from './screens/Team.tsx';
+import { arrival } from './auth-link.ts';
 import { SessionProvider, useSession } from './session.tsx';
 import { loadWords, type PortalWord } from './data/words.ts';
 import { NO_FILTERS, QUEUES, type WordFilters } from './data/filters.ts';
@@ -18,6 +21,10 @@ import { NO_FILTERS, QUEUES, type WordFilters } from './data/filters.ts';
  * saved filters for the work that has queues of its own. Everything an expert
  * does is a write to the database under their own account, where Row Level
  * Security decides what they may change.
+ *
+ * There is no way in but an invitation: an admin invites from the Team page,
+ * and an account with no portal role — which is what somebody has after their
+ * access is taken away — gets as far as a sentence saying so and no further.
  */
 
 type Page =
@@ -30,7 +37,7 @@ type Page =
   | 'stories'
   | 'feelings'
   | 'heroes'
-  | 'users'
+  | 'team'
   | 'fonts'
   | 'credits';
 
@@ -44,6 +51,8 @@ export function App() {
 
 function Portal() {
   const { session, loading, t, language, setLanguage, signOut } = useSession();
+  // An invitation or a forgotten-password link, still to be answered.
+  const [choosing, setChoosing] = useState(arrival.from !== null);
   const [page, setPage] = useState<Page>('review');
   const [filters, setFilters] = useState<WordFilters>(QUEUES.review);
   const [words, setWords] = useState<PortalWord[] | null>(null);
@@ -93,7 +102,11 @@ function Portal() {
   );
 
   if (loading) return <p className="p-10 text-center text-sm text-ink/50">{t.loading}</p>;
+  if (choosing) {
+    return <SetPassword ready={session !== null} onDone={() => setChoosing(false)} />;
+  }
   if (!session) return <SignIn />;
+  if (!canUsePortal(session.role)) return <NoAccess />;
 
   return (
     <div className="min-h-screen bg-ink/[0.03]">
@@ -142,13 +155,13 @@ function Portal() {
             ))}
             {session.role === 'admin' && (
               <Tab
-                on={page === 'users'}
+                on={page === 'team'}
                 onClick={() => {
-                  setPage('users');
+                  setPage('team');
                   setOpen(null);
                 }}
               >
-                {t.users}
+                {t.team}
               </Tab>
             )}
             <Tab
@@ -205,8 +218,8 @@ function Portal() {
         <ContentLibrary key="feeling_cards" kind="feeling_cards" />
       ) : page === 'heroes' ? (
         <ContentLibrary key="heroes" kind="heroes" />
-      ) : page === 'users' ? (
-        <Users />
+      ) : page === 'team' ? (
+        <Team />
       ) : page === 'fonts' ? (
         <FontCheck />
       ) : page === 'credits' ? (
@@ -217,6 +230,31 @@ function Portal() {
         <WordsList words={words} filters={filters} onFilters={setFilters} onOpen={setOpen} />
       )}
     </div>
+  );
+}
+
+/**
+ * A signed-in account with no portal role.
+ *
+ * Either they have never been given one, or an admin took it away. Both are
+ * the same thing from here: nothing to show, said plainly, with a way out.
+ */
+function NoAccess() {
+  const { t, signOut } = useSession();
+
+  return (
+    <main className="mx-auto flex min-h-screen w-full max-w-sm flex-col justify-center gap-4 px-4 text-center">
+      <h1 className="text-lg font-semibold">{t.noPortalAccess}</h1>
+      <p className="text-sm text-ink/60">{t.noPortalAccessHint}</p>
+      <button
+        type="button"
+        onClick={() => void signOut()}
+        className="mx-auto rounded-full border border-ink/15 px-4 py-2 text-sm"
+        data-testid="no-access-sign-out"
+      >
+        {t.signOut}
+      </button>
+    </main>
   );
 }
 

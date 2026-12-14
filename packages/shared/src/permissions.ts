@@ -24,6 +24,17 @@ export function isContentRole(role: UserRole | null): boolean {
   return role !== null && (CONTENT_ROLES as readonly string[]).includes(role);
 }
 
+/**
+ * Who may open the expert portal at all.
+ *
+ * A learner holds no portal role: an account with that role can sign in and
+ * see nothing, which is how access is taken away without deleting anybody or
+ * un-crediting the work they did. The same roles the database calls staff.
+ */
+export function canUsePortal(role: UserRole | null): boolean {
+  return isContentRole(role);
+}
+
 /** Editors and up may create words; new words start as drafts. */
 export function canCreateWord(role: UserRole | null): boolean {
   return isContentRole(role);

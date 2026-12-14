@@ -156,27 +156,6 @@ export async function saveSurahName(number: number, nameBn: string | null): Prom
   if (error) throw new Error(error.message);
 }
 
-export interface PortalUser {
-  id: string;
-  display_name: string | null;
-  role: string;
-  created_at: string;
-}
-
-export async function loadUsers(): Promise<PortalUser[]> {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('id, display_name, role, created_at')
-    .order('created_at', { ascending: true });
-  if (error) throw new Error(error.message);
-  return (data ?? []) as PortalUser[];
-}
-
-export async function setUserRole(id: string, role: string): Promise<void> {
-  const { error } = await supabase.from('profiles').update({ role }).eq('id', id);
-  if (error) throw new Error(error.message);
-}
-
 /** Where a word's recitation can be heard, through our own edge function. */
 export async function audioUrlFor(
   surah: number,

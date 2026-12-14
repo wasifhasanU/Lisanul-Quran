@@ -24,7 +24,7 @@ export interface PortalCopy {
   variantForms: string;
   missingTransliteration: string;
   surahNames: string;
-  users: string;
+  team: string;
   search: string;
   searchHint: string;
   filters: string;
@@ -82,15 +82,56 @@ export interface PortalCopy {
   cancel: string;
   back: string;
   readOnly: string;
-  /** Users page. */
+  /** Signing in, and the two ways in that are not a password. */
+  forgot: string;
+  forgotHint: string;
+  sendReset: string;
+  sending: string;
+  resetSent: string;
+  choosePassword: string;
+  choosePasswordHint: string;
+  newPassword: string;
+  repeatPassword: string;
+  passwordsDiffer: string;
+  passwordTooShort: string;
+  savePassword: string;
+  passwordFailed: string;
+  noPortalAccess: string;
+  noPortalAccessHint: string;
+  /** The team page. */
   role: string;
-  changeRole: string;
-  inviteHint: string;
+  roles: Record<string, string>;
+  teamPage: TeamCopy;
   /** Surah names page. */
   surahNameHint: string;
   banglaName: string;
   /** The content library: stories, feelings cards and heroes. */
   content: ContentCopy;
+}
+
+/**
+ * The team page's own words.
+ *
+ * Kept apart like the library's, because inviting somebody and taking their
+ * access away are the two sentences in this tool that most need to say exactly
+ * what they do.
+ */
+export interface TeamCopy {
+  hint: string;
+  invite: string;
+  inviteEmail: string;
+  inviteRole: string;
+  send: string;
+  sent: (email: string) => string;
+  failed: string;
+  you: string;
+  nobody: string;
+  noAccess: string;
+  remove: string;
+  removeWarning: (who: string) => string;
+  restore: string;
+  working: string;
+  joined: string;
 }
 
 /**
@@ -205,6 +246,25 @@ const EN_CONTENT: ContentCopy = {
   reviewHint: 'Sending work back has to say what needs fixing.',
 };
 
+const EN_TEAM: TeamCopy = {
+  hint: 'Everyone who can sign in to the portal. Invite someone and they choose their own password from the email.',
+  invite: 'Invite someone',
+  inviteEmail: 'Their email',
+  inviteRole: 'As a',
+  send: 'Send the invitation',
+  sent: (email) => `An invitation is on its way to ${email}.`,
+  failed: 'The invitation could not be sent.',
+  you: 'you',
+  nobody: 'Nobody has been invited yet.',
+  noAccess: 'No access',
+  remove: 'Remove access',
+  removeWarning: (who) =>
+    `${who} will not be able to sign in. Their name stays on the work they have already done, and you can give access back later.`,
+  restore: 'Restore access',
+  working: 'Working…',
+  joined: 'Joined',
+};
+
 const EN: PortalCopy = {
   appName: 'Lisanul Quran — Expert Portal',
   signIn: 'Sign in',
@@ -220,7 +280,7 @@ const EN: PortalCopy = {
   variantForms: 'Variant forms',
   missingTransliteration: 'No transliteration',
   surahNames: 'Surah names',
-  users: 'Users',
+  team: 'Team',
   search: 'Search',
   searchHint: 'Arabic, meaning or transliteration',
   filters: 'Filters',
@@ -277,10 +337,29 @@ const EN: PortalCopy = {
   cancel: 'Cancel',
   back: 'Back',
   readOnly: 'You can read this word but not change it.',
+  forgot: 'Forgot your password?',
+  forgotHint: 'Type your email and a link to set a new one is on its way.',
+  sendReset: 'Send the link',
+  sending: 'Sending…',
+  resetSent: 'If that address has an account here, a link is on its way to it.',
+  choosePassword: 'Choose your password',
+  choosePasswordHint: 'At least eight characters. Only you ever see it.',
+  newPassword: 'New password',
+  repeatPassword: 'Type it again',
+  passwordsDiffer: 'Those two do not match.',
+  passwordTooShort: 'A little longer — eight characters at least.',
+  savePassword: 'Save and go in',
+  passwordFailed: 'That could not be saved. The link may have expired — ask for another.',
+  noPortalAccess: 'This account cannot open the portal.',
+  noPortalAccessHint: 'Ask an admin to give it a role, and sign in again.',
   role: 'Role',
-  changeRole: 'Change role',
-  inviteHint:
-    'New people are invited from the Supabase dashboard (Authentication → Users → Invite). They appear here once they sign in, as a learner, and you can give them a role.',
+  roles: {
+    learner: 'No role',
+    editor: 'Editor',
+    reviewer: 'Reviewer',
+    admin: 'Admin',
+  },
+  teamPage: EN_TEAM,
   surahNameHint:
     'No source names the surahs in Bangla, so these are empty until an expert writes them. The app shows the Latin name until then.',
   banglaName: 'Bangla name',
@@ -342,6 +421,25 @@ const BN_CONTENT: ContentCopy = {
   reviewHint: 'ফেরত পাঠালে কী ঠিক করতে হবে তা লিখতে হবে।',
 };
 
+const BN_TEAM: TeamCopy = {
+  hint: 'যাঁরা পোর্টালে সাইন ইন করতে পারেন। আমন্ত্রণ পাঠালে তিনি ইমেইলের লিংক থেকে নিজের পাসওয়ার্ড ঠিক করে নেবেন।',
+  invite: 'কাউকে আমন্ত্রণ জানান',
+  inviteEmail: 'তাঁর ইমেইল',
+  inviteRole: 'যে ভূমিকায়',
+  send: 'আমন্ত্রণ পাঠান',
+  sent: (email) => `${email} ঠিকানায় আমন্ত্রণ পাঠানো হয়েছে।`,
+  failed: 'আমন্ত্রণ পাঠানো যায়নি।',
+  you: 'আপনি',
+  nobody: 'এখনও কাউকে আমন্ত্রণ জানানো হয়নি।',
+  noAccess: 'প্রবেশাধিকার নেই',
+  remove: 'প্রবেশাধিকার সরান',
+  removeWarning: (who) =>
+    `${who} আর সাইন ইন করতে পারবেন না। তিনি আগে যে কাজ করেছেন তাতে তাঁর নাম থেকে যাবে, এবং চাইলে পরে আবার প্রবেশাধিকার দেওয়া যাবে।`,
+  restore: 'প্রবেশাধিকার ফেরত দিন',
+  working: 'হচ্ছে…',
+  joined: 'যোগ দিয়েছেন',
+};
+
 const BN: PortalCopy = {
   appName: 'লিসানুল কুরআন — বিশেষজ্ঞ পোর্টাল',
   signIn: 'সাইন ইন',
@@ -357,7 +455,7 @@ const BN: PortalCopy = {
   variantForms: 'একই শব্দের ভিন্ন রূপ',
   missingTransliteration: 'উচ্চারণ নেই',
   surahNames: 'সূরার নাম',
-  users: 'ব্যবহারকারী',
+  team: 'টিম',
   search: 'খুঁজুন',
   searchHint: 'আরবি, অর্থ বা উচ্চারণ',
   filters: 'ফিল্টার',
@@ -414,10 +512,29 @@ const BN: PortalCopy = {
   cancel: 'বাতিল',
   back: 'ফিরে যান',
   readOnly: 'আপনি এই শব্দ দেখতে পারেন, পরিবর্তন করতে পারবেন না।',
+  forgot: 'পাসওয়ার্ড ভুলে গেছেন?',
+  forgotHint: 'ইমেইল লিখুন, নতুন পাসওয়ার্ড ঠিক করার লিংক পাঠানো হবে।',
+  sendReset: 'লিংক পাঠান',
+  sending: 'পাঠানো হচ্ছে…',
+  resetSent: 'এই ঠিকানায় অ্যাকাউন্ট থাকলে সেখানে একটি লিংক পাঠানো হয়েছে।',
+  choosePassword: 'আপনার পাসওয়ার্ড ঠিক করুন',
+  choosePasswordHint: 'অন্তত আট অক্ষর। এটি কেবল আপনিই জানবেন।',
+  newPassword: 'নতুন পাসওয়ার্ড',
+  repeatPassword: 'আবার লিখুন',
+  passwordsDiffer: 'দুটি এক হয়নি।',
+  passwordTooShort: 'আরেকটু বড় হোক — অন্তত আট অক্ষর।',
+  savePassword: 'সংরক্ষণ করে ভেতরে যান',
+  passwordFailed: 'সংরক্ষণ করা যায়নি। লিংকটির মেয়াদ শেষ হয়ে থাকতে পারে — আরেকটি চেয়ে নিন।',
+  noPortalAccess: 'এই অ্যাকাউন্ট দিয়ে পোর্টালে ঢোকা যাবে না।',
+  noPortalAccessHint: 'একজন অ্যাডমিনকে ভূমিকা দিতে বলুন, তারপর আবার সাইন ইন করুন।',
   role: 'ভূমিকা',
-  changeRole: 'ভূমিকা বদলান',
-  inviteHint:
-    'নতুন কাউকে Supabase ড্যাশবোর্ড থেকে আমন্ত্রণ জানানো হয় (Authentication → Users → Invite)। তিনি একবার সাইন ইন করলে এখানে শিক্ষার্থী হিসেবে দেখা যাবে, তখন ভূমিকা দেওয়া যাবে।',
+  roles: {
+    learner: 'কোনো ভূমিকা নেই',
+    editor: 'এডিটর',
+    reviewer: 'রিভিউয়ার',
+    admin: 'অ্যাডমিন',
+  },
+  teamPage: BN_TEAM,
   surahNameHint:
     'কোনো উৎসে সূরার বাংলা নাম নেই, তাই বিশেষজ্ঞ না লেখা পর্যন্ত এগুলো খালি। ততক্ষণ অ্যাপ ল্যাটিন নাম দেখায়।',
   banglaName: 'বাংলা নাম',

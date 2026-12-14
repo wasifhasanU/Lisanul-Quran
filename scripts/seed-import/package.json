@@ -13,6 +13,7 @@
     "csv": "node src/cli.ts csv",
     "surahs": "node src/cli.ts surahs",
     "all": "node src/cli.ts all",
+    "admin": "node src/cli.ts admin",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

@@ -49,11 +49,26 @@ there so Arabic harakat and Bangla conjuncts can be verified on a real device.
    separate and named: `db:push:remote` for the linked project (it will ask for
    the database password), `db:push:local` for a local stack started with
    `pnpm db:start`.
-4. Sign up in the portal, then promote yourself from the SQL editor:
+4. Deploy the function that invites people, and turn public sign-up off:
 
-   ```sql
-   update public.profiles set role = 'admin' where id = '<your-user-uuid>';
+   ```bash
+   pnpm exec supabase functions deploy manage-team
    ```
+
+   In the dashboard, **Authentication → Sign In / Up → Allow new users to sign
+   up: off**, and add the portal's address under **URL Configuration → Redirect
+   URLs** so an invitation link lands on it. The portal is invite-only: nobody
+   creates their own account, and the learner app has no accounts at all.
+5. Invite the first admin. There is nobody to invite them from the portal yet,
+   so this one is sent from the server, where the secret key already lives:
+
+   ```bash
+   pnpm --filter @lisanul/seed-import admin you@example.com
+   ```
+
+   The email carries a one-time link; you choose your own password in the
+   portal. Everybody after you is invited from the portal's **Team** page — a
+   role each, changed or taken away there.
 
 ## Tests
 
